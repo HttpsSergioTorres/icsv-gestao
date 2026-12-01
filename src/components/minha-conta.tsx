@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { KeyRound, UserRound } from "lucide-react";
 import { api, ApiError, messageOf, write } from "./client-api";
-import { useSession } from "./gestao-shell";
+import { AccessDenied, useSession } from "./gestao-shell";
 import { PageHeading } from "./painel";
 
 export function MinhaConta() {
@@ -42,6 +42,8 @@ export function MinhaConta() {
       setBusy(false);
     }
   }
+
+  if (user.grants.includes("kids:play")) return <AccessDenied />;
 
   return <>
     <PageHeading title="Minha conta" />

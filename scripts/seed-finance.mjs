@@ -62,4 +62,50 @@ export async function seedFinance(client, { congregationId, adminId, id }) {
       ON CONFLICT (movement_id) DO NOTHING
     `, [id(movement), congregationId, segment, id(account), adminId]);
   }
+  const { rows: [period] } = await client.query(`
+    SELECT date_trunc('month', (data->>'data')::date)::date::text AS start,
+      (date_trunc('month', (data->>'data')::date) + interval '1 month - 1 day')::date::text AS finish
+    FROM icsv_records WHERE id = $1 AND congregation_id = $2 AND resource = 'movimentacoes'
+  `, [id(920), congregationId]);
+  if (!period) return;
+
+  const { rows: fixtureMovements } = await client.query(`
+    SELECT movement.data->>'tipo' AS tipo, (movement.data->>'valor')::numeric AS valor, allocation.segment
+    FROM icsv_records movement LEFT JOIN icsv_finance_allocations allocation
+      ON allocation.movement_id = movement.id AND allocation.congregation_id = movement.congregation_id
+    WHERE movement.resource = 'movimentacoes' AND movement.congregation_id = $1
+      AND movement.deleted_at IS NULL AND movement.id = ANY($2::uuid[])
+      AND movement.data->>'data' BETWEEN $3 AND $4
+  `, [congregationId, allocations.map(([suffix]) => id(suffix)), period.start, period.finish]);
+
+  function totals(items) {
+    let credits = 0;
+    let debits = 0;
+    for (const item of items) {
+      const cents = Math.round(Number(item.valor) * 100);
+      if (item.tipo === 'receita') credits += cents;
+      if (item.tipo === 'despesa') debits += cents;
+    }
+    return { receitas: credits / 100, despesas: debits / 100, saldo: (credits - debits) / 100, registros: items.length };
+  }
+  const summary = totals(fixtureMovements);
+  const segments = [['caeb', 'CAEB'], ['missoes', 'Missões'], ['campo', 'Campo'], [null, 'Sem classificação']];
+  const snapshot = {
+    totais: summary,
+    categorias: segments.flatMap(([segment, nome]) => {
+      const items = fixtureMovements.filter((item) => item.segment === segment);
+      return items.length ? [{ nome, ...totals(items) }] : [];
+    }),
+    meses: [{ mes: period.start.slice(0, 7), ...summary }],
+  };
+  const publication = await client.query(`
+    INSERT INTO icsv_finance_publications (
+      id, congregation_id, period_start, period_end, status, snapshot, created_by, published_at
+    ) VALUES ($1, $2, $3, $4, 'publicado', $5, $6, now()) ON CONFLICT DO NOTHING
+  `, [id(926), congregationId, period.start, period.finish, JSON.stringify(snapshot), adminId]);
+  if (publication.rowCount) await client.query(`
+    INSERT INTO icsv_finance_publication_events (publication_id, actor_id, action)
+    SELECT $1, $2, action FROM unnest(ARRAY['criar', 'enviar', 'aprovar', 'publicar']) AS action
+  `, [id(926), adminId]);
+
 }

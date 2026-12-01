@@ -1,9 +1,8 @@
-import { requireUser } from "@/lib/server/auth";
 import { api, guardOrigin, json } from "@/lib/server/http";
 import { getMyKidsLinks, requestKidsLink } from "@/lib/server/kids";
 
 export async function GET() {
-  return api(async () => Response.json(await getMyKidsLinks(await requireUser())));
+  return api(async () => Response.json(await getMyKidsLinks()));
 }
 
 export async function POST(request: Request) {

@@ -4,6 +4,8 @@ import { seedCommunications } from './seed-communications.mjs';
 import { seedFinance } from './seed-finance.mjs';
 import { seedKids } from './seed-kids.mjs';
 import { seedTraining } from './seed-training.mjs';
+import { seedMember } from './seed-member.mjs';
+import { seedConecta } from './seed-conecta.mjs';
 
 if (process.env.NODE_ENV === 'production') throw new Error('O seed fictício é exclusivo para desenvolvimento.');
 const connection = new URL(process.env.DATABASE_URL ?? 'postgresql://localhost');
@@ -95,9 +97,10 @@ await withDatabase(async (client) => {
   try {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('icsv_record_mutations'))");
     const grantByProfile = {
-      1: ['finance:manage', 'kids:manage', 'communications:post', 'communications:moderate', 'training:manage', 'tutorial:read'],
+      1: ['finance:manage', 'finance:review', 'finance:publish', 'member:read', 'member:manage', 'conecta:use', 'conecta:manage', 'kids:manage', 'communications:post', 'communications:moderate', 'training:manage', 'tutorial:read'],
+      2: ['member:manage'],
       6: ['finance:manage'],
-      7: ['training:learn'],
+      7: ['training:learn', 'member:read', 'conecta:use'],
     };
     for (const [index, nome, escopo, baseline] of profiles) {
       const permissoes = [...new Set([...baseline, 'communications:use', 'finance:report', ...(grantByProfile[index] ?? [])])];
@@ -152,12 +155,26 @@ await withDatabase(async (client) => {
       titulo: 'Conferir materiais', projetoId: project, congregacaoId: congregation, prazo: date, status: 'pendente',
     }, { projetoId: 'projetos' });
 
-    await makeAccount(client, id(23), 'Consulta fictícia', 'comum@icsv.example', id(10), congregation);
+    await makeAccount(client, id(23), 'Consulta fictícia', 'comum@icsv.example', id(10), congregation, person);
+    await client.query(`
+      UPDATE icsv_records u SET data = jsonb_set(u.data, '{pessoaId}', to_jsonb($2::text))
+      WHERE id = $1 AND resource = 'usuarios' AND data->>'email' = 'comum@icsv.example'
+        AND NOT (data ? 'pessoaId') AND NOT EXISTS (
+          SELECT 1 FROM icsv_records p WHERE p.resource = 'usuarios' AND p.deleted_at IS NULL
+            AND p.data->>'pessoaId' = $2::text
+        )
+    `, [id(23), person]);
+    await client.query(`
+      INSERT INTO icsv_record_links (source_id, field, target_id, target_resource)
+      SELECT id, 'pessoaId', $2::uuid, 'pessoas' FROM icsv_records
+      WHERE id = $1 AND data->>'pessoaId' = $2::text ON CONFLICT DO NOTHING
+    `, [id(23), person]);
     await makeAccount(client, id(24), 'Voluntária fictícia', 'voluntario@icsv.example', id(7), congregation, volunteer);
     await makeAccount(client, id(25), 'Financeiro fictício', 'financeiro@icsv.example', id(6), congregation);
+    await makeAccount(client, id(27), 'Gestão financeira fictícia', 'gestor.financeiro@icsv.example', id(17), congregation);
     await makeAccount(client, id(26), 'Moderação fictícia', 'moderador@icsv.example', id(14), congregation);
 
-    for (const [userId, profileIds] of [[id(23), [id(10), id(13)]], [id(24), [id(7), id(13)]], [id(25), [id(6), id(13)]], [id(26), [id(14), id(13)]]]) {
+    for (const [userId, profileIds] of [[id(23), [id(10), id(13)]], [id(24), [id(7), id(13)]], [id(25), [id(6), id(10), id(13)]], [id(26), [id(14), id(13)]], [id(27), [id(17), id(10)]]]) {
       await client.query('INSERT INTO icsv_managed_accounts (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
       for (const profileId of profileIds) {
         await client.query(`
@@ -174,6 +191,8 @@ await withDatabase(async (client) => {
     await seedFinance(client, fixtures);
     await seedKids(client, fixtures);
     await seedTraining(client, fixtures);
+    await seedMember(client, fixtures);
+    await seedConecta(client, fixtures);
 
     await client.query('COMMIT');
     console.log('Dados fictícios disponíveis na base de desenvolvimento.');

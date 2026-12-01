@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, BadgeCheck, Link2, LogOut, ShieldCheck } from "lucide-react";
-import { api, formatDateTime, messageOf, write } from "./client-api";
+import { ApiError, api, formatDateTime, messageOf, write } from "./client-api";
+import type { KidsParticipation } from "@/lib/server/kids-turmas";
 import { Marca } from "./marca";
 import "./kids.css";
 
@@ -50,7 +51,7 @@ export function CadastroResponsavel() {
   return <PortalFrame titulo="Cadastro de responsável" back={{ href: "/login", label: "Voltar ao login" }}
     description="Se você já tem uma conta na ICSV, entre com ela para solicitar o vínculo.">
     {done
-      ? <div className="kids-form"><p className="kids-success" role="status">Conta criada. Entre e escolha o perfil Responsável.</p>
+      ? <div className="kids-form"><p className="kids-success" role="status">Entre na sua conta para gerenciar vínculos. Se precisar de ajuda, procure a administração.</p>
         <Link className="btn btn-primary" href="/login">Entrar</Link></div>
       : <form className="kids-form" onSubmit={register}>
         <label>Nome completo<input name="nome" autoComplete="name" minLength={2} maxLength={200} required /></label>
@@ -64,14 +65,14 @@ export function CadastroResponsavel() {
 }
 
 type LinkItem = {
-  id: string; status: string; crianca: string | null; solicitadoEm: string; aceiteEm: string | null; habilitado: boolean;
+  id: string; status: string; crianca: string | null; solicitadoEm: string; aceiteEm: string | null; habilitado: boolean; programacao: KidsParticipation[];
 };
-type MyLinks = { termo: { versao: string; texto: string; demo: boolean } | null; vinculos: LinkItem[] };
+type MyLinks = { termo: { versao: string; texto: string; demo: boolean; identificador: string } | null; vinculos: LinkItem[] };
 const statusLabels: Record<string, string> = {
   pendente: "Aguardando confirmação", confirmado: "Confirmado", rejeitado: "Não confirmado", revogado: "Encerrado",
 };
 
-export function GestaoVinculos() {
+export function GestaoVinculos({ home }: { home: string }) {
   const [data, setData] = useState<MyLinks>();
   const [attempt, setAttempt] = useState(0);
   const [code, setCode] = useState("");
@@ -120,8 +121,11 @@ export function GestaoVinculos() {
 
   return <PortalFrame titulo="Vínculos Kids"
     description="Solicite o vínculo com o código fornecido pela administração da ICSV."
-    back={{ href: "/selecionar-perfil", label: "Trocar perfil" }}>
-    <div className="kids-portal-actions"><button type="button" className="text-link" onClick={logout} disabled={busy}><LogOut size={16} aria-hidden="true" />Sair</button></div>
+    back={home === "/responsavel" ? undefined : { href: home, label: "Voltar ao início" }}>
+    <div className="kids-portal-actions">
+      <Link className="text-link" href="/selecionar-perfil">Trocar perfil</Link>
+      <button type="button" className="text-link" onClick={logout} disabled={busy}><LogOut size={16} aria-hidden="true" />Sair</button>
+    </div>
     <form className="kids-form kids-invite-form" onSubmit={requestLink}>
       <label>Código de vínculo<input value={code} onChange={(event) => setCode(event.target.value)} required
         autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={48} /></label>
@@ -142,13 +146,35 @@ export function GestaoVinculos() {
           <span>Acesso Kids liberado · aceite em {formatDateTime(item.aceiteEm)}</span>
           <Link className="text-link" href="/selecionar-perfil">Selecionar Kids</Link>
         </div>}
+        {item.habilitado && <section className="kids-programacao" aria-labelledby={`participacao-${item.id}`}>
+          <h4 id={`participacao-${item.id}`}>Programação e participação</h4>
+          {item.programacao.length ? <ul className="kids-turma-list">
+            {item.programacao.map((activity) => <li key={activity.id}>
+              <div><strong>{activity.titulo}</strong><p>{activity.turma} · <time dateTime={activity.inicio}>{formatDateTime(activity.inicio)}</time></p>
+                {activity.descricao && <p>{activity.descricao}</p>}
+              </div>
+              <span className="kids-badge">{activity.presenca === "presente" ? "Presente" : activity.presenca === "ausente" ? "Ausente" : "Programada"}</span>
+            </li>)}
+          </ul> : <p className="kids-muted">Nenhuma atividade ou participação registrada para este vínculo.</p>}
+        </section>}
         {item.status === "confirmado" && item.crianca && !item.habilitado && (
           data.termo ? <form className="kids-term" onSubmit={(event) => {
             event.preventDefault();
-            if (signing !== item.id) return;
+            const term = data.termo;
+            if (signing !== item.id || !term) return;
             void run(async () => {
-              await api(`/api/kids/vinculos/${item.id}/aceite`, write("POST", { aceite: true, versao: data.termo?.versao }));
-              setSigning(undefined);
+              try {
+                await api(`/api/kids/vinculos/${item.id}/aceite`, write("POST", {
+                  aceite: true, versao: term.versao, identificador: term.identificador,
+                }));
+                setSigning(undefined);
+              } catch (failure) {
+                if (failure instanceof ApiError && failure.status === 409) {
+                  setSigning(undefined);
+                  setAttempt((value) => value + 1);
+                }
+                throw failure;
+              }
             }, "Aceite registrado. O perfil Kids já pode ser selecionado.");
           }}>
             <h4><ShieldCheck size={18} aria-hidden="true" />{data.termo.demo ? "Termo de demonstração" : "Termo de acesso Kids"} · {data.termo.versao}</h4>
@@ -175,7 +201,7 @@ type AdminLink = {
 };
 type AdminData = { criancas: { id: string; nome: string }[]; vinculos: AdminLink[] };
 
-export function AdministracaoKids() {
+export function AdministracaoKids({ home }: { home: string }) {
   const [data, setData] = useState<AdminData>();
   const [attempt, setAttempt] = useState(0);
   const [child, setChild] = useState("");
@@ -220,7 +246,10 @@ export function AdministracaoKids() {
   }
 
   return <div className="kids-admin">
-    <header className="module-heading"><div><h1>Vínculos Kids</h1><p>Gere códigos e confirme vínculos após conferir a identidade e a responsabilidade legal.</p></div></header>
+    <header className="module-heading">
+      <div><h1>Vínculos Kids</h1><p>Gere códigos e confirme vínculos após conferir a identidade e a responsabilidade legal.</p></div>
+      <Link className="btn btn-secondary" href={home}><ArrowLeft size={16} aria-hidden="true" />Voltar ao início</Link>
+    </header>
     {notice && <p className="kids-success" role="status">{notice}</p>}
     {error && <div><p className="kids-alert" role="alert">{error}</p>
       {!data && <button className="btn btn-secondary" type="button" onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Tentar novamente</button>}

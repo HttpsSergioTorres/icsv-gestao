@@ -48,6 +48,7 @@ export type TrainingProgress = {
 
 export type TrainingDetail = {
   course: TrainingSummary & {
+    revisao: string;
     aulas: TrainingLesson[];
     questoes: TrainingQuestion[];
     conteudoBloqueado: boolean;

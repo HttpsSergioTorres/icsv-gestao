@@ -18,3 +18,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Ciclos de evolução
+
+Consulte [o roteiro de UX e validação](docs/CICLO_UX.md) para distribuir as personas e executar o ciclo. O coordenador integra as frentes. Os agentes de domínio reproduzem os fluxos e verificam as mudanças com QA. Use estados persistidos, interfaces reais e dados fictícios como evidência.

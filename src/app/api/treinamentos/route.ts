@@ -5,9 +5,8 @@ import { createTraining, listTraining } from "@/lib/server/training";
 
 export async function GET(request: Request) {
   return api(async () => {
-    const actor = await requireUser();
     const ministry = new URL(request.url).searchParams.get("ministerioId") ?? undefined;
-    return NextResponse.json(await listTraining(actor, ministry));
+    return NextResponse.json(await listTraining(ministry));
   });
 }
 

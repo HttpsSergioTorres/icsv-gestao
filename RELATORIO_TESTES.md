@@ -84,3 +84,35 @@ As suítes usam dados fictícios. No Codex, os testes utilizaram o Chromium disp
 - **Treinamentos.** O vínculo ativo na equipe liberou os cursos pertinentes, e o gabarito ficou no servidor. Envios inválidos e reenvio da mesma entrega não consumiram tentativa adicional. A quarta tentativa foi recusada. Uma conta aprovada recebeu o certificado após a aula obrigatória e recuperou o certificado ao recarregar a tela.
 
 A execução foi local. Produção e o workflow remoto permanecem fora desta verificação.
+
+## Ciclo de UX, permissões e publicação de 1 de dezembro de 2026
+
+| Verificação | Resultado observado |
+| --- | --- |
+| Instalação limpa com `npm ci` | 95 pacotes instalados a partir do lockfile. A primeira tentativa no Codex falhou ao escrever no cache padrão. A repetição usou cache gravável e concluiu a instalação. |
+| Checagem de tipos e build | `npm run typecheck` e `npm run build` aprovados. Node.js 24.22.3 e Next.js 16.4.6. |
+| Unitários | 15 executados, 15 aprovados e zero reprovados. |
+| Playwright no build final | 40 executados, 40 aprovados e zero reprovados em 48,4 s, usando Chromium, `next start` e PostgreSQL 17 isolado. |
+| Banco de dados | 16 migrações aplicadas em base vazia. A atualização a partir de `cd8b1d0` preservou os oito registros de congregação e movimentações conferidos. Duas cargas conservaram as contagens de contas, cultos, publicações, perfis profissionais, turmas e certificados em `9 / 3 / 1 / 2 / 2 / 1`. |
+| Pré-verificação de publicação | Base vazia já migrada e configuração sintética apropriada foram aceitas. Base sem migração, modo Kids de demonstração, cookies inseguros e contas fictícias foram recusados. |
+| Dependências de execução | `npm audit --omit=dev` retornou zero vulnerabilidades conhecidas na consulta. |
+
+A primeira execução integrada em desenvolvimento teve 32 aprovações e três falhas. Os resultados revelaram problemas nos valores aceitos pelo Conecta, no seletor do teste e na manutenção do estado publicado ao editar um curso. Uma rodada direcionada encontrou a falha adicional ao deixar o currículo em branco. O primeiro build testado teve 38 aprovações e duas falhas em expectativas de teste sobre ampliação e o retorno vazio para filtros fora do escopo em relatórios gerenciais. As correções e a revisão de navegação da tela do professor foram validadas no build final.
+
+- **Central e Área do Membro.** Login e escolha de acessos, navegação com teclado, telefone e e-mail de contato próprios, programação, cultos anteriores, avisos e publicação editorial com fotografia ainda sem autorização. O teste simulou ampliação de 200% e conferiu o foco dos controles. Também verificou a liderança com dados limitados à congregação e permissões de origem.
+- **Financeiro.** Alternância da área comum para o Financeiro, oito seções, receitas e despesas, extrato, segregação de elaboração, revisão e publicação, acesso do membro e download em CSV. Tentativas de consultar dados internos e demonstrativos de outra congregação foram recusadas.
+- **Conecta.** Perfil voluntário com controles de visibilidade, publicação de serviços por autônomo e retirada da divulgação, cadastro de empresa, oportunidade e interesse compartilhado com quem publicou. O teste conferiu a resposta para currículo inválido e o salvamento com currículo em branco.
+- **Kids.** Responsável interno retorna ao início do perfil ativo. O perfil infantil exige senha para abrir outro perfil adulto na sessão. Professor acessa somente a turma atribuída, registra frequência e retorna à central. A família vinculada vê a participação da sua criança, e outro responsável fica restrito aos próprios vínculos.
+- **Permissões e regressão.** Destino de módulo rejeitado quando fora dos direitos do perfil, revogação de sessão e recuperação ao editar perfil secundário, bloqueio de progresso de treinamento com formulário desatualizado e regressão dos fluxos existentes.
+
+### Capturas do Chromium com dados fictícios
+
+- [Central de módulos no celular](docs/evidencias/2026-12-01/01-central-mobile.png)
+- [Área do Membro no celular](docs/evidencias/2026-12-01/02-membro-mobile.png)
+- [Conecta ICSV no celular](docs/evidencias/2026-12-01/03-conecta-mobile.png)
+- [Financeiro interno no computador](docs/evidencias/2026-12-01/04-financeiro-desktop.png)
+- [Vínculos Kids do responsável no celular](docs/evidencias/2026-12-01/05-kids-responsavel-mobile.png)
+- [Turmas Kids no tablet](docs/evidencias/2026-12-01/06-kids-turmas-tablet.png)
+- [Transparência financeira no celular](docs/evidencias/2026-12-01/07-transparencia-mobile.png)
+
+As personas e cenários foram simulados com contas fictícias. Avaliação com membros reais, outros navegadores, cobertura percentual e validação no servidor institucional estão pendentes.

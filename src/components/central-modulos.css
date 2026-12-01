@@ -1,0 +1,93 @@
+.central-shell {
+  min-height: 100dvh;
+  background: var(--surface-muted);
+}
+
+.central-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .9rem max(1rem, calc((100vw - 68rem) / 2));
+  color: #fff;
+  background: var(--navy-deep);
+}
+
+.central-content {
+  max-width: 70rem;
+  margin-inline: auto;
+  padding: clamp(1.2rem, 4vw, 3rem) 1rem 3rem;
+}
+
+.central-content h1 {
+  margin-bottom: .4rem;
+  color: var(--navy-deep);
+  font: 600 clamp(2.25rem, 5vw, 3.4rem)/1.1 var(--font-heading);
+}
+
+.central-content > p {
+  margin-bottom: 1rem;
+  color: var(--text-muted);
+}
+
+.central-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.central-profile, .central-unlock {
+  border: 1px solid var(--surface-lines);
+  border-radius: .8rem;
+  background: #fff;
+}
+
+.central-primary {
+  display: grid;
+  width: 100%;
+  min-height: 5rem;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: .85rem;
+  padding: 1rem;
+  border-radius: .8rem;
+  color: var(--navy);
+  text-align: left;
+}
+
+.central-primary:hover { background: #ecf3fc; }
+.central-primary strong { font-size: 1.15rem; }
+.central-primary small { display: block; color: var(--text-muted); }
+
+.central-modules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  padding: 0 1rem 1rem;
+}
+
+.central-modules button { min-height: 2.75rem; }
+
+.central-unlock {
+  max-width: 33rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.central-unlock label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 700;
+}
+
+.central-unlock input {
+  display: block;
+  width: 100%;
+  margin-block: .6rem;
+  padding: .65rem;
+  border: 1px solid var(--field-lines);
+  border-radius: .4rem;
+}

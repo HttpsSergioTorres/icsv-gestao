@@ -4,14 +4,17 @@ import { cookies } from "next/headers";
 import { type PoolClient } from "pg";
 import { database, recordTransaction } from "./db";
 import { ApiError } from "./http";
-import { profileHome, specialProfiles } from "@/lib/domain/access";
+import { consumeRateLimit, rateKey } from "./rate-limit";
+import { modulesFor, profileHome, specialProfiles } from "@/lib/domain/access";
 import { protectedAdminProfileId } from "@/lib/domain/resource-names";
 import { hasKidsAccess } from "./kids-access";
 import { managedAccessProfiles } from "./access-admin";
 import { resourceNames, type ResourceName } from "@/lib/domain/resources";
 
 const deriveKey = promisify(scrypt);
-const sessionCookie = "icsv_session";
+function sessionCookie() {
+  return process.env.ICSV_APP_ORIGIN ? "__Host-icsv_session" : "icsv_session";
+}
 const sessionLifetimeSeconds = 60 * 60 * 12;
 const fakeHash = "00000000000000000000000000000000:" + "00".repeat(64);
 
@@ -47,7 +50,10 @@ type AccessRow = {
 
 const accounts = `
   SELECT u.id, u.data->>'nome' AS name, u.data->>'email' AS email,
-    u.data->>'pessoaId' AS person_id, cred.password_hash
+    CASE WHEN NOT EXISTS (
+      SELECT 1 FROM icsv_records peer WHERE peer.resource = 'usuarios' AND peer.deleted_at IS NULL
+        AND peer.id <> u.id AND lower(peer.data->>'pessoaId') = lower(u.data->>'pessoaId')
+    ) THEN u.data->>'pessoaId' END AS person_id, cred.password_hash
   FROM icsv_records u JOIN icsv_credentials cred ON cred.user_id = u.id
   WHERE u.resource = 'usuarios' AND u.deleted_at IS NULL AND u.data->>'ativo' = 'true'
 `;
@@ -74,8 +80,8 @@ function toActor(account: AccountRow, access: AccessRow): Actor {
 export function publicUser(actor: Actor) {
   return {
     id: actor.id,
-    name: actor.name,
-    email: actor.email,
+    name: actor.grants.has("kids:play") ? "Espaço Kids" : actor.name,
+    email: actor.grants.has("kids:play") ? "" : actor.email,
     role: actor.role,
     profileId: actor.profileId,
     scope: actor.scope,
@@ -132,19 +138,21 @@ async function verifyPassword(password: string, storedHash: string) {
 }
 
 function cookieOptions() {
-  const secure = process.env.SESSION_COOKIE_SECURE === undefined
-    ? process.env.NODE_ENV === "production"
-    : process.env.SESSION_COOKIE_SECURE === "true";
+  const secure = Boolean(process.env.ICSV_APP_ORIGIN) || (
+    process.env.SESSION_COOKIE_SECURE === undefined
+      ? process.env.NODE_ENV === "production"
+      : process.env.SESSION_COOKIE_SECURE === "true"
+  );
   return { httpOnly: true, sameSite: "lax", secure, path: "/" } as const;
 }
 
 async function getSessionAccount(client?: PoolClient) {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const token = (await cookies()).get(sessionCookie())?.value;
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
   const tokenHash = hashToken(token);
 
-  const { rows } = await (client ?? database()).query<AccountRow & { assignment_id: string | null }>(`
-    SELECT a.*, s.assignment_id FROM (${accounts}) a
+  const { rows } = await (client ?? database()).query<AccountRow & { assignment_id: string | null; kids_locked: boolean }>(`
+    SELECT a.*, s.assignment_id, s.kids_locked FROM (${accounts}) a
     JOIN icsv_sessions s ON s.user_id = a.id AND s.token_hash = $1 AND s.expires_at > now()
   `, [tokenHash]);
   return rows[0] ? { ...rows[0], tokenHash } : null;
@@ -186,26 +194,54 @@ async function accessFor(userId: string, client?: PoolClient, assignmentId?: str
 export async function listSessionProfiles() {
   const account = await getSessionAccount();
   if (!account) throw new ApiError(401, "Entre na sua conta para continuar.");
-  return (await accessFor(account.id)).map((access) => ({
-    id: access.assignment_id,
-    nome: access.role,
-    congregacaoId: access.congregation_id,
-    congregacao: access.congregation ?? "Administração do campo",
-    selected: access.assignment_id === account.assignment_id,
-  }));
+  return {
+    kidsLocked: account.kids_locked,
+    profiles: (await accessFor(account.id)).map((access) => ({
+      id: access.assignment_id,
+      nome: access.role,
+      congregacaoId: access.congregation_id,
+      congregacao: access.congregation ?? "Administração do campo",
+      selected: access.assignment_id === account.assignment_id,
+      kids: access.grants.includes("kids:play"),
+      modules: modulesFor(toActor(account, access).grants),
+    })),
+  };
 }
 
-export async function selectSessionProfile(assignmentId: string) {
+export async function selectSessionProfile(assignmentId: string, password?: string, moduleId?: string) {
+  const snapshot = await getSessionAccount();
+  if (!snapshot) throw new ApiError(401, "Entre na sua conta para continuar.");
+  const [requested] = await accessFor(snapshot.id, undefined, assignmentId);
+  if (!requested) throw new ApiError(403, "Este perfil não está disponível para sua conta.");
+  const key = `kids-unlock:${snapshot.id}`;
+  const needsPassword = snapshot.kids_locked && !requested.grants.includes("kids:play");
+  if (needsPassword) {
+    if (!password) throw new ApiError(403, "Informe a senha do responsável para sair do Kids.");
+    await consumeRateLimit(key, 8);
+    if (!await verifyPassword(password, snapshot.password_hash)) {
+      throw new ApiError(403, "A senha do responsável está incorreta.");
+    }
+  }
+
   return recordTransaction(async (client) => {
     const account = await getSessionAccount(client);
-    if (!account) throw new ApiError(401, "Entre na sua conta para continuar.");
+    if (!account || account.tokenHash !== snapshot.tokenHash) throw new ApiError(401, "Sua sessão expirou.");
     const [access] = await accessFor(account.id, client, assignmentId);
     if (!access) throw new ApiError(403, "Este perfil não está disponível para sua conta.");
+    const kids = access.grants.includes("kids:play");
+    if (account.kids_locked && !kids && (!needsPassword || account.password_hash !== snapshot.password_hash)) {
+      throw new ApiError(403, "Informe a senha do responsável para sair do Kids.");
+    }
+    const actor = toActor(account, access);
+    const module = moduleId && modulesFor(actor.grants).find(({ id }) => id === moduleId);
+    if (moduleId && !module) throw new ApiError(403, "Este módulo não está disponível para o perfil selecionado.");
     const result = await client.query(`
-      UPDATE icsv_sessions SET assignment_id = $2 WHERE token_hash = $1 AND expires_at > now()
-    `, [account.tokenHash, access.assignment_id]);
+      UPDATE icsv_sessions SET assignment_id = $2, kids_locked = $3
+      WHERE token_hash = $1 AND expires_at > now()
+    `, [account.tokenHash, access.assignment_id, kids]);
     if (!result.rowCount) throw new ApiError(401, "Sua sessão expirou.");
-    return toActor(account, access);
+    if (needsPassword) await client.query("DELETE FROM icsv_login_attempts WHERE email_hash = $1", [rateKey(key)]);
+    return { actor, destination: module ? module.href : profileHome(actor.grants) };
   });
 }
 
@@ -213,7 +249,8 @@ export async function getUser(client?: PoolClient) {
   const account = await getSessionAccount(client);
   if (!account?.assignment_id) return null;
   const [access] = await accessFor(account.id, client, account.assignment_id);
-  return access ? toActor(account, access) : null;
+  if (!access || access.grants.includes("kids:play") !== account.kids_locked) return null;
+  return toActor(account, access);
 }
 
 export async function requireUser(client?: PoolClient) {
@@ -222,24 +259,8 @@ export async function requireUser(client?: PoolClient) {
   return user;
 }
 
-async function trackPasswordAttempt(key: string) {
-  const pool = database();
-  await pool.query("DELETE FROM icsv_login_attempts WHERE window_start < now() - interval '1 day'");
-  const { rows } = await pool.query<{ attempts: number }>(`
-    INSERT INTO icsv_login_attempts AS a (email_hash, attempts, window_start)
-    VALUES ($1, 1, now())
-    ON CONFLICT (email_hash) DO UPDATE SET
-      attempts = CASE WHEN a.window_start < now() - interval '1 minute' THEN 1 ELSE a.attempts + 1 END,
-      window_start = CASE WHEN a.window_start < now() - interval '1 minute' THEN now() ELSE a.window_start END
-    RETURNING attempts
-  `, [hashToken(key)]);
-  if (rows[0].attempts > 12) {
-    throw new ApiError(429, "Muitas tentativas de acesso. Tente novamente em instantes.");
-  }
-}
-
 export async function login(email: string, password: string) {
-  await trackPasswordAttempt(email);
+  await consumeRateLimit(email, 12);
   const { rows } = await database().query<AccountRow>(`
     ${accounts} AND lower(u.data->>'email') = $1
   `, [email]);
@@ -257,6 +278,7 @@ export async function login(email: string, password: string) {
     }
 
     await client.query("DELETE FROM icsv_sessions WHERE expires_at <= now()");
+    await client.query("DELETE FROM icsv_login_attempts WHERE window_start < now() - interval '1 day'");
     await client.query(`
       INSERT INTO icsv_sessions (token_hash, user_id, expires_at)
       VALUES ($1, $2, now() + $3 * interval '1 second')
@@ -264,14 +286,14 @@ export async function login(email: string, password: string) {
     await client.query("DELETE FROM icsv_login_attempts WHERE email_hash = $1", [hashToken(email)]);
   });
 
-  (await cookies()).set(sessionCookie, token, { ...cookieOptions(), maxAge: sessionLifetimeSeconds });
+  (await cookies()).set(sessionCookie(), token, { ...cookieOptions(), maxAge: sessionLifetimeSeconds });
 }
 
 export async function logout() {
   const cookieStore = await cookies();
-  const token = cookieStore.get(sessionCookie)?.value;
+  const token = cookieStore.get(sessionCookie())?.value;
   if (token) await database().query("DELETE FROM icsv_sessions WHERE token_hash = $1", [hashToken(token)]);
-  cookieStore.set(sessionCookie, "", { ...cookieOptions(), maxAge: 0 });
+  cookieStore.set(sessionCookie(), "", { ...cookieOptions(), maxAge: 0 });
 }
 
 export async function updatePassword(client: PoolClient, id: string, passwordHash: string) {
@@ -287,9 +309,10 @@ export async function updatePassword(client: PoolClient, id: string, passwordHas
 export async function changeOwnPassword(currentPassword: string, newPassword: string) {
   const account = await getSessionAccount();
   if (!account) throw new ApiError(401, "Entre na sua conta para continuar.");
+  if (account.kids_locked) throw new ApiError(403, "Saia do Kids com a senha do responsável para gerenciar a conta.");
 
   const attemptKey = `password-change:${account.id}`;
-  await trackPasswordAttempt(attemptKey);
+  await consumeRateLimit(attemptKey, 12);
   if (!await verifyPassword(currentPassword, account.password_hash)) {
     throw new ApiError(400, "A senha atual está incorreta.");
   }
@@ -300,13 +323,13 @@ export async function changeOwnPassword(currentPassword: string, newPassword: st
   const passwordHash = await hashPassword(newPassword);
   await recordTransaction(async (client) => {
     const current = await getSessionAccount(client);
-    if (current?.id !== account.id || current.password_hash !== account.password_hash) {
+    if (current?.id !== account.id || current.kids_locked || current.password_hash !== account.password_hash) {
       throw new ApiError(401, "Sua sessão mudou. Entre novamente para continuar.");
     }
     await updatePassword(client, account.id, passwordHash);
     await client.query("DELETE FROM icsv_login_attempts WHERE email_hash = $1", [hashToken(attemptKey)]);
   });
-  (await cookies()).set(sessionCookie, "", { ...cookieOptions(), maxAge: 0 });
+  (await cookies()).set(sessionCookie(), "", { ...cookieOptions(), maxAge: 0 });
 }
 
 export async function assertManageAccount(actor: Actor, userId: string, client: PoolClient) {

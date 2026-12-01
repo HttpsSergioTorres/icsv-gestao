@@ -1,6 +1,6 @@
 # Como o ICSV Gestão funciona hoje
 
-Este guia descreve a revisão de 24 de novembro de 2026. Ele reúne o comportamento encontrado no código e os fluxos exercitados com dados fictícios. As decisões que dependem da igreja ficam no fim do documento.
+Este guia reúne o comportamento encontrado no código e os fluxos exercitados com dados fictícios. A atualização de 1 de dezembro de 2026 inclui a [Central de módulos, a Área do Membro, o Conecta, a transparência financeira e as turmas Kids](#11-central-de-módulos-e-novas-jornadas).
 
 Uma sequência para experimentar o sistema é **entrar → localizar ou cadastrar uma congregação → cadastrar pessoas → organizar ministérios e equipes → criar uma atividade → registrar inscrições, presenças e escalas**. Financeiro e projetos também podem ser usados sem vínculo com uma atividade. O painel e os relatórios consolidam o que já foi registrado.
 
@@ -14,7 +14,7 @@ O PostgreSQL persiste os registros, os vínculos e o histórico de mutações. A
 
 ## 1. Acesso à aplicação e painel geral
 
-O ICSV Gestão é a área administrativa da Igreja de Cristo no Brasil, Campo San Vale, e de suas congregações. As telas de gestão consultam a sessão. Após informar as credenciais, cada conta precisa escolher um dos perfis que lhe foram atribuídos, mesmo quando há um único perfil. A sessão permite trocar de perfil pelo menu da conta. O menu lateral tem versão móvel, apresenta as seções que a conta pode consultar e dá acesso ao menu de conta e à saída. O painel de entrada mantém a saudação e os atalhos autorizados mesmo sem permissão para os indicadores.
+O ICSV Gestão atende membros, responsáveis, equipes e gestores da Igreja de Cristo no Brasil, Campo San Vale, e de suas congregações. Após informar as credenciais, a pessoa escolhe um perfil ou um módulo autorizado na **Central de módulos**. A seleção também é explícita para contas com um só perfil. O menu lateral tem versão móvel, apresenta as seções que o perfil em uso pode consultar e dá acesso à central, à conta e à saída. O painel geral mantém a saudação e os atalhos autorizados conforme as permissões.
 
 O **Painel geral** consulta `/api/dashboard` com a permissão de painel. Os cartões mostram congregações, membros ativos, ministérios, eventos, tarefas pendentes e saldo, conforme a permissão de leitura de cada recurso e o escopo da conta. Os totais vêm do PostgreSQL. Congregações e ministérios incluem registros ativos e inativos. Membros ativos são pessoas de tipo principal **Membro** com situação ativa. Tarefas pendentes incluem as pendentes e as em andamento. O saldo corresponde a receitas menos despesas. A seção **Próximos eventos** requer acesso à agenda e apresenta até seis ocorrências futuras de atividades agendadas, incluindo as recorrentes. A interface trata carregamento, falhas e listas vazias. O painel principal não oferece filtros manuais. Os filtros por congregação e período estão na tela **Relatórios**.
 
@@ -96,7 +96,42 @@ Em **Equipes**, associe congregação, ministério e pessoa, e informe função 
 
 **Código-fonte** `src/components/painel.tsx`, `src/components/client-api.ts`, `src/lib/server/overview.ts`, `src/app/api/reports/route.ts` e `src/app/api/dashboard/route.ts`.
 
-## O que foi corrigido nesta revisão
+## 11. Central de módulos e novas jornadas
+
+### Central de módulos
+
+1. Entre com e-mail e senha. A central agrupa os acessos vigentes por perfil e congregação.
+2. Selecione o perfil para abrir seu início ou use um dos atalhos de módulo quando disponíveis. O servidor valida a associação entre a conta, a congregação, o perfil e o módulo solicitado.
+3. Use **Central de módulos** no menu lateral ou **Trocar perfil** no menu da conta para alternar durante a sessão. Sair do perfil infantil para um perfil adulto exige a senha do responsável.
+
+### Área do Membro e histórico
+
+1. O membro abre **Área do Membro** e consulta o próximo culto, a programação publicada, os avisos autorizados e os cultos anteriores. A página mostra os dados editoriais que foram preenchidos, como tema, responsável, referências bíblicas, resumo e gravação. A fotografia depende de autorização registrada na publicação.
+2. Quem tem permissão editorial cadastra a atividade na Agenda, escolhe a ocorrência em **Publicação de cultos** e salva como rascunho ou publica para a congregação. Um rascunho pode ser revisado antes de divulgar. A publicação acompanha a ocorrência da agenda.
+3. Um membro com um cadastro de pessoa vinculado à conta pode atualizar o próprio telefone e e-mail de contato. O e-mail de login é administrado em **Usuários**.
+
+### Conecta ICSV
+
+1. O membro pode explorar vagas, capacitações, profissionais, empresas e serviços da sua congregação. Em **Meu perfil profissional**, ativa voluntariamente a participação e escolhe separadamente se quer aparecer no diretório e quais campos deseja compartilhar.
+2. Em **Minhas publicações**, um participante pode cadastrar empresas e oportunidades, informar requisitos e atualizar a situação. A busca localiza termos nos campos divulgados e permite filtrar as oportunidades por tipo.
+3. Para uma oportunidade de outro participante, use **Tenho interesse**. O contato e a mensagem enviados são entregues a quem publicou a oportunidade. O participante pode retirar o interesse. Desativar a participação oculta perfil, empresas e oportunidades e retira os interesses enviados.
+4. **Indicadores** exige permissão própria e apresenta contagens e agrupamentos da congregação. A situação profissional individual depende da escolha de visibilidade feita pelo titular.
+
+### Financeiro e transparência
+
+1. Em **Gestão financeira**, a equipe autorizada registra receitas e despesas, classifica os lançamentos na prestação de contas e consulta extratos, saldos, CAEB, Missões, Campo e o painel.
+2. Em **Relatórios**, quem elabora escolhe o período, cria um rascunho com os valores consolidados daquele momento e envia para revisão. Quem revisa aprova ou devolve. Para corrigir um relatório devolvido, ajuste os lançamentos e elabore outro rascunho. O histórico guarda o rascunho devolvido.
+3. Quem publica confirma a divulgação do relatório aprovado. Essa permissão também permite retirar um demonstrativo da consulta. O membro vê o histórico publicado da própria congregação e pode filtrar por período e exportar os totais em CSV. O demonstrativo contém totais por período e segmento, sem os comprovantes ou descrições de lançamentos.
+
+### Espaço Kids, vínculos e turmas
+
+1. Em **Meus vínculos Kids**, o responsável solicita o vínculo, aguarda a confirmação da gestão e aceita o termo vigente. O perfil infantil é oferecido quando há vínculo confirmado e aceite correspondente.
+2. **Voltar ao início** retorna ao início do perfil já escolhido. Para trocar de perfil, use **Trocar perfil** ou **Selecionar Kids**. A volta para um perfil adulto exige senha quando a sessão está no Kids.
+3. Em **Turmas Kids**, a gestão cria turmas, atribui professores e matricula crianças da congregação. Cada professor abre apenas as turmas atribuídas e pode programar atividades e marcar presença ou ausência a partir do início da atividade. A tela do responsável apresenta somente a programação e a participação da criança vinculada com aceite vigente.
+
+Consulte os [critérios de validação e pendências](docs/CICLO_UX.md) e os [resultados dos testes](RELATORIO_TESTES.md).
+
+## O que foi corrigido na revisão do menu e dos cadastros
 
 | Situação encontrada | Comportamento após a correção |
 | --- | --- |

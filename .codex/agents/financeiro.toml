@@ -1,0 +1,3 @@
+name = "financeiro"
+description = "Gestão financeira interna e transparência para os membros"
+developer_instructions = "Valide receitas, despesas, contas, segmentos e extratos. Percorra elaboração, revisão, aprovação e publicação com os perfis pertinentes. Confira cálculo em centavos, histórico e que somente agregados publicados e escopados cheguem ao membro."

@@ -3,7 +3,7 @@ import { type PoolClient } from "pg";
 import { z } from "zod";
 import { headquarters } from "./access-admin";
 import { assertGrant, requireUser, type Actor } from "./auth";
-import { database, recordTransaction } from "./db";
+import { readSnapshot, recordTransaction } from "./db";
 import { ApiError } from "./http";
 import { recordId } from "./records";
 import type {
@@ -22,8 +22,8 @@ const maxAttempts = 3;
 const idSchema = z.uuid("Selecione um identificador válido.").toLowerCase();
 const videoUrlSchema = z.url({ protocol: /^https?$/ })
   .refine((value) => {
-    const url = new URL(value);
-    return Boolean(url.hostname) && !url.username && !url.password;
+    const url = URL.parse(value);
+    return Boolean(url?.hostname && !url.username && !url.password);
   }, "Informe um endereço HTTP ou HTTPS de um vídeo gravado.");
 
 const lessonSchema = z.strictObject({
@@ -41,25 +41,34 @@ const questionSchema = z.strictObject({
   enunciado: z.string().trim().min(1, "Informe o enunciado da questão.").max(300),
   opcoes: z.array(z.string().trim().min(1, "Preencha as alternativas.").max(200)).min(2).max(5),
   gabarito: z.number().int().min(0).max(4).optional(),
+}).refine((question) => new Set(question.opcoes).size === question.opcoes.length, {
+  message: "As alternativas da pergunta precisam ser diferentes.",
+  path: ["opcoes"],
 });
 
 const courseSchema = z.strictObject({
   titulo: z.string().trim().min(1, "Informe o título do curso.").max(140),
-  descricao: z.string().trim().max(1_000).default(""),
+  descricao: z.string().trim().max(1_000),
   notaMinima: z.number().int().min(1).max(100),
-  publicado: z.boolean().default(false),
+  publicado: z.boolean(),
   aulas: z.array(lessonSchema).min(1, "Adicione pelo menos uma aula.").max(20),
   questoes: z.array(questionSchema).min(1, "Adicione pelo menos uma pergunta.").max(20),
 });
 
-const createSchema = courseSchema.extend({ ministerioId: idSchema });
+const createSchema = courseSchema.extend({
+  ministerioId: idSchema,
+  descricao: courseSchema.shape.descricao.default(""),
+  publicado: courseSchema.shape.publicado.default(false),
+});
 const editSchema = courseSchema.partial().refine((input) => Object.keys(input).length > 0, {
   message: "Envie pelo menos uma alteração.",
 });
+const revisionSchema = z.string().regex(/^[0-9a-f]{32}$/, "Recarregue o curso antes de enviar seu progresso.");
 const actionSchema = z.discriminatedUnion("acao", [
-  z.strictObject({ acao: z.literal("concluir-aula"), aulaId: idSchema }),
+  z.strictObject({ acao: z.literal("concluir-aula"), revisao: revisionSchema, aulaId: idSchema }),
   z.strictObject({
     acao: z.literal("enviar-questionario"),
+    revisao: revisionSchema,
     envioId: idSchema,
     respostas: z.array(z.strictObject({
       questaoId: idSchema,
@@ -71,6 +80,7 @@ const actionSchema = z.discriminatedUnion("acao", [
 type StoredQuestion = TrainingQuestion & { gabarito: number };
 type CourseRow = {
   id: string;
+  revision: string;
   ministry_id: string;
   ministry_name: string;
   title: string;
@@ -144,11 +154,15 @@ function courseSummary(row: CourseRow, canManage: boolean): TrainingSummary {
   };
 }
 
-export async function listTraining(actor: Actor, filter?: string): Promise<TrainingCatalog> {
-  const { congregationId, canManage, learner } = await trainingAccess(actor);
+export function listTraining(filter?: string): Promise<TrainingCatalog> {
+  return readSnapshot((client) => listTrainingInSnapshot(client, filter));
+}
+
+async function listTrainingInSnapshot(client: PoolClient, filter?: string): Promise<TrainingCatalog> {
+  const actor = await requireUser(client);
+  const { congregationId, canManage, learner } = await trainingAccess(actor, client);
   const selected = filter ? recordId(filter) : null;
-  const [courses, ministries] = await Promise.all([
-    database().query<CourseRow>(`
+  const courses = await client.query<CourseRow>(`
       SELECT c.id, c.ministry_id, c.title, c.description, c.minimum_score, c.published,
         m.data->>'nome' AS ministry_name,
         (m.data->>'ativo' = 'true' AND ${membershipCondition}) AS eligible
@@ -156,22 +170,22 @@ export async function listTraining(actor: Actor, filter?: string): Promise<Train
       WHERE ${ministryScope} AND ($4::uuid IS NULL OR m.id = $4)
         AND ($3::boolean OR (m.data->>'ativo' = 'true' AND c.published AND ${membershipCondition}))
       ORDER BY m.data->>'nome', c.title, c.id
-    `, [congregationId, learner, canManage, selected]),
-    database().query<{ id: string; nome: string }>(`
+    `, [congregationId, learner, canManage, selected]);
+  const ministries = await client.query<{ id: string; nome: string }>(`
       SELECT m.id, m.data->>'nome' AS nome FROM icsv_records m
       WHERE ${ministryScope} AND m.data->>'ativo' = 'true'
         AND ($3::boolean OR ${membershipCondition})
       ORDER BY m.data->>'nome', m.id
-    `, [congregationId, learner, canManage]),
-  ]);
+    `, [congregationId, learner, canManage]);
 
   return { courses: courses.rows.map((row) => courseSummary(row, canManage)), ministries: ministries.rows, canManage };
 }
 
-async function findCourse(actor: Actor, id: string, client?: PoolClient) {
+async function findCourse(actor: Actor, id: string, client: PoolClient) {
   const { congregationId, canManage, learner } = await trainingAccess(actor, client);
-  const { rows } = await (client ?? database()).query<CourseRow>(`
+  const { rows } = await client.query<CourseRow>(`
     SELECT c.*, m.data->>'nome' AS ministry_name,
+      md5(c.id::text || ':' || c.xmin::text || ':' || c.updated_at::text) AS revision,
       (m.data->>'ativo' = 'true' AND ${membershipCondition}) AS eligible,
       (EXISTS (SELECT 1 FROM icsv_training_progress WHERE course_id = c.id) OR
        EXISTS (SELECT 1 FROM icsv_training_attempts WHERE course_id = c.id)) AS content_locked
@@ -202,9 +216,9 @@ function prepareQuestions(questions: z.infer<typeof questionSchema>[], previous:
   return unique(questions.map((question) => {
     const before = previous.find((candidate) => candidate.id === question.id);
     const gabarito = question.gabarito ??
-      (before && sameOptions(before.opcoes, question.opcoes) ? before.gabarito : undefined);
+      (before?.enunciado === question.enunciado && sameOptions(before.opcoes, question.opcoes) ? before.gabarito : undefined);
     if (gabarito === undefined || gabarito >= question.opcoes.length) {
-      throw new ApiError(400, "Indique a alternativa correta de cada pergunta nova ou com alternativas alteradas.");
+      throw new ApiError(400, "Indique a alternativa correta de cada pergunta nova ou alterada.");
     }
     return { ...question, gabarito, id: question.id ?? randomUUID() };
   }), "questão");
@@ -293,18 +307,21 @@ async function trainingProgress(connection: Connection, row: CourseRow, personId
   };
 }
 
-export async function readTraining(actor: Actor, id: string): Promise<TrainingDetail> {
-  const pool = database();
-  const { row, canManage, learner } = await findCourse(actor, id);
-  return {
-    course: {
-      ...courseSummary(row, canManage),
-      aulas: row.lessons,
-      questoes: row.questions.map(({ id, enunciado, opcoes }) => ({ id, enunciado, opcoes })),
-      conteudoBloqueado: canManage && row.content_locked,
-    },
-    progresso: learner ? await trainingProgress(pool, row, learner) : null,
-  };
+export function readTraining(id: string): Promise<TrainingDetail> {
+  return readSnapshot(async (client) => {
+    const actor = await requireUser(client);
+    const { row, canManage, learner } = await findCourse(actor, id, client);
+    return {
+      course: {
+        ...courseSummary(row, canManage),
+        revisao: row.revision,
+        aulas: row.lessons,
+        questoes: row.questions.map(({ id, enunciado, opcoes }) => ({ id, enunciado, opcoes })),
+        conteudoBloqueado: canManage && row.content_locked,
+      },
+      progresso: learner ? await trainingProgress(client, row, learner) : null,
+    };
+  });
 }
 
 function validateAnswers(questions: StoredQuestion[], answers: { questaoId: string; opcao: number }[]) {
@@ -368,6 +385,9 @@ export async function performTrainingAction(id: string, input: unknown) {
     assertGrant(actor, learnGrant);
     const { row, learner } = await findCourse(actor, id, client);
     if (!learner) throw new ApiError(403, "Vincule-se à equipe do ministério para participar deste curso.");
+    if (action.revisao !== row.revision) {
+      throw new ApiError(409, "O curso foi atualizado. Recarregue a página antes de enviar seu progresso.");
+    }
 
     if (action.acao === "concluir-aula") {
       if (!row.lessons.some((lesson) => lesson.id === action.aulaId)) {

@@ -8,19 +8,16 @@ import {
   type FinanceMovement,
   type FinancePeriod,
   type FinanceReport,
+  type FinancePublication,
   type FinanceSection,
-  type FinanceSegment,
   type FinanceStatement,
   type FinanceTotals,
 } from "@/lib/domain/finance";
 import type { PoolClient } from "pg";
 import { headquarters } from "./access-admin";
 import { requireUser, type Actor } from "./auth";
-import { database, recordTransaction } from "./db";
+import { readSnapshot, recordTransaction } from "./db";
 import { ApiError } from "./http";
-import { listRecords, type Item } from "./records";
-
-type Allocation = { movement_id: string; segment: FinanceSegment | null; bank_account_id: string | null };
 
 const periodSchema = z.object({
   de: z.iso.date("Informe uma data inicial válida.").optional(),
@@ -40,7 +37,8 @@ const allocationSchema = z.strictObject({
 
 export function canViewFinance(actor: Actor, section: FinanceSection) {
   return (actor.scope === "campo" || !!actor.congregacaoId) && actor.grants.has("finance:manage")
-    || Boolean(actor.congregacaoId && section === "relatorios" && actor.grants.has("finance:report"));
+    || Boolean(section === "relatorios" && (actor.scope === "campo" || actor.congregacaoId)
+      && ["finance:report", "finance:review", "finance:publish"].some((grant) => actor.grants.has(grant)));
 }
 
 async function financeCongregation(actor: Actor, section: FinanceSection, client?: PoolClient) {
@@ -80,17 +78,21 @@ function groups(movements: FinanceMovement[], keyFor: (row: FinanceMovement) => 
   return result;
 }
 
+function monthlyTotals(movements: FinanceMovement[]): FinanceReport["meses"] {
+  return [...groups(movements, ({ data }) => data.slice(0, 7))]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([mes, rows]) => ({ mes, ...totals(rows) }));
+}
+
 function makeReport(movements: FinanceMovement[], categories: FinanceCategory[]): FinanceReport {
   const names = new Map(categories.map(({ id, nome }) => [id, nome]));
   const byCategory = groups(movements, ({ categoriaId }) => names.get(categoriaId) ?? "Sem categoria");
-  const byMonth = groups(movements, ({ data }) => data.slice(0, 7));
 
   return {
     totais: totals(movements),
     categorias: [...byCategory].map(([nome, rows]) => ({ nome, ...totals(rows) }))
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
-    meses: [...byMonth].sort(([a], [b]) => b.localeCompare(a))
-      .map(([mes, rows]) => ({ mes, ...totals(rows) })),
+    meses: monthlyTotals(movements),
   };
 }
 
@@ -109,25 +111,25 @@ function statement(account: FinanceAccount, allRows: FinanceMovement[], period: 
   return { ...account, lancamentos, saldoAnterior, totais: totals(current), saldoFinal: running / 100 };
 }
 
-function financialMovements(items: Item[], assignments: Allocation[]): FinanceMovement[] {
-  const allocations = new Map(assignments.map((row) => [row.movement_id, row]));
-  return items.map((item): FinanceMovement => {
-    const assignment = allocations.get(item.id);
-    return {
-      id: item.id,
-      data: String(item.data),
-      descricao: String(item.descricao),
-      tipo: item.tipo === "receita" ? "receita" : "despesa",
-      valor: Number(item.valor),
-      categoriaId: String(item.categoriaId),
-      segmento: assignment?.segment ?? null,
-      contaId: assignment?.bank_account_id ?? null,
-    };
-  }).sort((a, b) => a.data.localeCompare(b.data));
+async function financialMovements(
+  client: PoolClient,
+  congregationId: string,
+  readAllocations: boolean,
+): Promise<FinanceMovement[]> {
+  const { rows } = await client.query<Omit<FinanceMovement, "valor"> & { valor: string }>(`
+    SELECT r.id, r.data->>'data' AS data, r.data->>'descricao' AS descricao,
+      r.data->>'tipo' AS tipo, r.data->>'valor' AS valor, r.data->>'categoriaId' AS "categoriaId",
+      a.segment AS segmento, a.bank_account_id AS "contaId"
+    FROM icsv_records r LEFT JOIN icsv_finance_allocations a
+      ON $2::boolean AND a.movement_id = r.id AND a.congregation_id = r.congregation_id
+    WHERE r.resource = 'movimentacoes' AND r.congregation_id = $1 AND r.deleted_at IS NULL
+    ORDER BY r.data->>'data', r.created_at, r.id
+  `, [congregationId, readAllocations]);
+  return rows.map((row) => ({ ...row, valor: Number(row.valor) }));
 }
 
-async function accounts(congregationId: string): Promise<FinanceAccount[]> {
-  const { rows } = await database().query<{ id: string; name: string; reference: string; opening_cents: string }>(`
+async function accounts(client: PoolClient, congregationId: string): Promise<FinanceAccount[]> {
+  const { rows } = await client.query<{ id: string; name: string; reference: string; opening_cents: string }>(`
     SELECT id, name, reference, opening_cents FROM icsv_finance_accounts
     WHERE congregation_id = $1 ORDER BY name, id
   `, [congregationId]);
@@ -137,23 +139,22 @@ async function accounts(congregationId: string): Promise<FinanceAccount[]> {
   }));
 }
 
-async function allocations(congregationId: string): Promise<Allocation[]> {
-  const { rows } = await database().query<Allocation>(`
-    SELECT movement_id, segment, bank_account_id FROM icsv_finance_allocations WHERE congregation_id = $1
+async function financeCategories(client: PoolClient, congregationId: string): Promise<FinanceCategory[]> {
+  const { rows } = await client.query<FinanceCategory>(`
+    SELECT id, data->>'nome' AS nome, data->>'tipo' AS tipo, (data->>'ativo' = 'true') AS ativo
+    FROM icsv_records WHERE resource = 'categorias' AND congregation_id = $1 AND deleted_at IS NULL
+    ORDER BY created_at, id
   `, [congregationId]);
   return rows;
 }
 
-async function financeCategories(actor: Actor, congregationId: string): Promise<FinanceCategory[]> {
-  const records = await listRecords(actor, "categorias", congregationId);
-  return records.map(({ id, nome, tipo, ativo }) => ({
-    id, nome: String(nome), tipo: tipo === "receita" ? "receita" : "despesa", ativo: ativo === true,
-  }));
+export function readFinance(request: Request, section: FinanceSection): Promise<FinanceData> {
+  return readSnapshot((client) => financeInSnapshot(client, request, section));
 }
 
-export async function readFinance(request: Request, section: FinanceSection): Promise<FinanceData> {
-  const actor = await requireUser();
-  const congregationId = await financeCongregation(actor, section);
+async function financeInSnapshot(client: PoolClient, request: Request, section: FinanceSection): Promise<FinanceData> {
+  const actor = await requireUser(client);
+  const congregationId = await financeCongregation(actor, section, client);
   const query = new URL(request.url).searchParams;
   if (query.has("congregacaoId") && query.get("congregacaoId") !== congregationId) {
     throw new ApiError(403, "Consulte os dados da congregação selecionada.");
@@ -164,21 +165,32 @@ export async function readFinance(request: Request, section: FinanceSection): Pr
   }
 
   if (section === "cadastros") {
-    return { secao: section, categorias: await financeCategories(actor, congregationId) };
+    return { secao: section, categorias: await financeCategories(client, congregationId) };
   }
 
-  const usesCategories = section === "painel" || section === "relatorios";
+  if (section === "relatorios") {
+    const fluxo = {
+      elaborar: actor.grants.has("finance:manage"),
+      revisar: actor.grants.has("finance:review"),
+      publicar: actor.grants.has("finance:publish"),
+    };
+    const interno = fluxo.elaborar;
+    const publicacoes = await financePublications(client, congregationId, period,
+      fluxo.elaborar || fluxo.revisar || fluxo.publicar);
+    const relatorio = interno
+      ? makeReport((await financialMovements(client, congregationId, false)).filter(({ data }) => inPeriod(data, period)),
+        await financeCategories(client, congregationId))
+      : publicacoes.find(({ situacao }) => situacao === "publicado")?.relatorio ?? makeReport([], []);
+    return { secao: section, interno, relatorio, publicacoes, fluxo };
+  }
+
+  const usesCategories = section === "painel";
   const usesAccounts = section === "prestacao-de-contas" || section === "extratos-e-saldos";
-  const [items, assignments, categories, bankAccounts] = await Promise.all([
-    listRecords(actor, "movimentacoes", congregationId),
-    section === "relatorios" ? [] : allocations(congregationId),
-    usesCategories ? financeCategories(actor, congregationId) : [],
-    usesAccounts ? accounts(congregationId) : [],
-  ]);
-  const allRows = financialMovements(items, assignments);
+  const allRows = await financialMovements(client, congregationId, true);
+  const categories = usesCategories ? await financeCategories(client, congregationId) : [];
+  const bankAccounts = usesAccounts ? await accounts(client, congregationId) : [];
   const movements = allRows.filter(({ data }) => inPeriod(data, period));
 
-  if (section === "relatorios") return { secao: section, relatorio: makeReport(movements, categories) };
   if (section === "painel") {
     const segments: ({ nome: string } & FinanceTotals)[] = Object.entries(financeSegments).map(([key, nome]) => ({
       nome, ...totals(movements.filter(({ segmento }) => segmento === key)),
@@ -242,5 +254,110 @@ export async function allocateMovement(section: string, input: unknown) {
         congregation_id = EXCLUDED.congregation_id, segment = EXCLUDED.segment,
         bank_account_id = EXCLUDED.bank_account_id, updated_by = EXCLUDED.updated_by, updated_at = now()
     `, [movimentoId, congregationId, segmento, contaId, actor.id]);
+  });
+}
+
+const publicationTransitions = {
+  enviar: { from: "rascunho", to: "em_revisao", grant: "finance:manage" },
+  aprovar: { from: "em_revisao", to: "aprovado", grant: "finance:review" },
+  devolver: { from: "em_revisao", to: "devolvido", grant: "finance:review" },
+  publicar: { from: "aprovado", to: "publicado", grant: "finance:publish" },
+  retirar: { from: "publicado", to: "retirado", grant: "finance:publish" },
+} as const;
+const dateRangeSchema = z.strictObject({
+  de: z.iso.date("Informe a data inicial do relatório."),
+  ate: z.iso.date("Informe a data final do relatório."),
+}).refine(({ de, ate }) => de <= ate, "A data final deve ser igual ou posterior à data inicial.");
+const publicationActionSchema = z.strictObject({
+  id: z.uuid("Selecione um relatório válido."),
+  acao: z.enum(["enviar", "aprovar", "devolver", "publicar", "retirar"]),
+});
+
+function publishedSnapshot(rows: FinanceMovement[]): FinanceReport {
+  const bySegment = groups(rows, ({ segmento }) => segmento ?? "");
+  return {
+    totais: totals(rows),
+    categorias: [...Object.entries(financeSegments), ["", "Sem classificação"]].flatMap(([segment, nome]) => {
+      const movements = bySegment.get(segment);
+      return movements?.length ? [{ nome, ...totals(movements) }] : [];
+    }),
+    meses: monthlyTotals(rows),
+  };
+}
+
+function publicTotals({ receitas, despesas, saldo, registros }: FinanceTotals): FinanceTotals {
+  return { receitas, despesas, saldo, registros };
+}
+
+async function financePublications(
+  client: PoolClient,
+  congregationId: string,
+  { de, ate }: FinancePeriod,
+  workflow: boolean,
+): Promise<FinancePublication[]> {
+  const { rows } = await client.query<Omit<FinancePublication, "publicadoEm"> & { publicadoEm: Date | null }>(`
+    SELECT id, period_start::text AS de, period_end::text AS ate, status AS situacao,
+      snapshot AS relatorio, published_at AS "publicadoEm"
+    FROM icsv_finance_publications
+    WHERE congregation_id = $1 AND ($2::boolean OR status = 'publicado')
+      AND ($3::date IS NULL OR period_end >= $3) AND ($4::date IS NULL OR period_start <= $4)
+    ORDER BY period_end DESC, period_start DESC, created_at DESC, id
+  `, [congregationId, workflow, de ?? null, ate ?? null]);
+
+  const permittedLabels = new Set([...Object.values(financeSegments), "Sem classificação"]);
+  return rows.map(({ id, de, ate, situacao, publicadoEm, relatorio }) => ({
+    id, de, ate, situacao, publicadoEm: publicadoEm?.toISOString() ?? null,
+    relatorio: {
+      totais: publicTotals(relatorio.totais),
+      categorias: relatorio.categorias.filter(({ nome }) => permittedLabels.has(nome))
+        .map(({ nome, ...category }) => ({ nome, ...publicTotals(category) })),
+      meses: relatorio.meses.filter(({ mes }) => /^\d{4}-\d{2}$/.test(mes))
+        .map(({ mes, ...month }) => ({ mes, ...publicTotals(month) })),
+    },
+  }));
+}
+
+export function createFinancePublication(input: unknown) {
+  return recordTransaction(async (client) => {
+    const actor = await requireUser(client);
+    const congregationId = await financeCongregation(actor, "relatorios", client);
+    if (!actor.grants.has("finance:manage")) throw new ApiError(403, "Você não pode elaborar relatórios.");
+    const { de, ate } = dateRangeSchema.parse(input);
+    const rows = (await financialMovements(client, congregationId, true)).filter(({ data }) => inPeriod(data, { de, ate }));
+    const id = randomUUID();
+    await client.query(`
+      INSERT INTO icsv_finance_publications (id, congregation_id, period_start, period_end, snapshot, created_by)
+      VALUES ($1, $2, $3, $4, $5, $6)
+    `, [id, congregationId, de, ate, JSON.stringify(publishedSnapshot(rows)), actor.id]);
+    await client.query(`
+      INSERT INTO icsv_finance_publication_events (publication_id, actor_id, action)
+      VALUES ($1, $2, 'criar')
+    `, [id, actor.id]);
+    return { id };
+  });
+}
+
+export async function transitionFinancePublication(input: unknown) {
+  await recordTransaction(async (client) => {
+    const actor = await requireUser(client);
+    const congregationId = await financeCongregation(actor, "relatorios", client);
+    const { id, acao } = publicationActionSchema.parse(input);
+    const transition = publicationTransitions[acao];
+    if (!actor.grants.has(transition.grant)) throw new ApiError(403, "Você não pode realizar esta etapa do relatório.");
+    const { rowCount } = await client.query(`
+      UPDATE icsv_finance_publications
+      SET status = $3, published_at = CASE WHEN $3 = 'publicado' THEN now() ELSE published_at END
+      WHERE id = $1 AND congregation_id = $2 AND status = $4
+    `, [id, congregationId, transition.to, transition.from]);
+    if (!rowCount) {
+      const publication = await client.query(`
+        SELECT 1 FROM icsv_finance_publications WHERE id = $1 AND congregation_id = $2
+      `, [id, congregationId]);
+      if (!publication.rowCount) throw new ApiError(404, "Relatório não encontrado.");
+      throw new ApiError(409, "O relatório mudou de situação. Atualize a página para continuar.");
+    }
+    await client.query(`
+      INSERT INTO icsv_finance_publication_events (publication_id, actor_id, action) VALUES ($1, $2, $3)
+    `, [id, actor.id, acao]);
   });
 }

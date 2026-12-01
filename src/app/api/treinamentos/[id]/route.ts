@@ -7,8 +7,7 @@ type Context = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, { params }: Context) {
   return api(async () => {
-    const actor = await requireUser();
-    return NextResponse.json(await readTraining(actor, (await params).id));
+    return NextResponse.json(await readTraining((await params).id));
   });
 }
 

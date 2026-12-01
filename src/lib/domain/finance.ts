@@ -36,6 +36,41 @@ export type FinanceReport = {
   meses: ({ mes: string } & FinanceTotals)[];
 };
 
+export const financePublicationStatuses = {
+  rascunho: "Rascunho",
+  em_revisao: "Em revisão",
+  aprovado: "Aprovado",
+  publicado: "Publicado",
+  devolvido: "Devolvido",
+  retirado: "Retirado",
+} as const;
+
+export type FinancePublicationStatus = keyof typeof financePublicationStatuses;
+
+export const financePublicationActions = {
+  enviar: "Enviar para revisão",
+  aprovar: "Aprovar",
+  devolver: "Devolver para ajustes",
+  publicar: "Publicar",
+  retirar: "Retirar publicação",
+} as const;
+
+export type FinancePublicationAction = keyof typeof financePublicationActions;
+export type FinancePublication = {
+  id: string;
+  de: string;
+  ate: string;
+  situacao: FinancePublicationStatus;
+  relatorio: FinanceReport;
+  publicadoEm: string | null;
+};
+
+export type FinancePublicationPermissions = {
+  elaborar: boolean;
+  revisar: boolean;
+  publicar: boolean;
+};
+
 export type FinanceCategory = { id: string; nome: string; tipo: "receita" | "despesa"; ativo: boolean };
 export type FinanceAccount = { id: string; nome: string; referencia: string; saldoInicial: number };
 export type FinanceMovement = {
@@ -57,7 +92,13 @@ export type FinanceStatement = FinanceAccount & {
 };
 
 export type FinanceData =
-  | { secao: "relatorios"; relatorio: FinanceReport }
+  | {
+    secao: "relatorios";
+    relatorio: FinanceReport;
+    interno: boolean;
+    publicacoes: FinancePublication[];
+    fluxo: FinancePublicationPermissions;
+  }
   | { secao: "cadastros"; categorias: FinanceCategory[] }
   | { secao: "prestacao-de-contas"; movimentos: FinanceMovement[]; contas: FinanceAccount[]; totais: FinanceTotals }
   | { secao: "extratos-e-saldos"; extratos: FinanceStatement[]; semConta: FinanceTotals }

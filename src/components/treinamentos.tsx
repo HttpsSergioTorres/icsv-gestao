@@ -102,13 +102,13 @@ export function TrainingCourse({ id }: { id: string }) {
   const requiredDone = required.filter(({ id }) => progresso?.aulasConcluidas.includes(id)).length;
   const certificate = progresso?.certificado;
 
-  async function action(payload: unknown, completed: (result: TrainingProgress) => void) {
+  async function action(payload: object, completed: (result: TrainingProgress) => void) {
     if (busy) return;
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      const result = await api<{ progresso: TrainingProgress }>(endpoint, write("POST", payload));
+      const result = await api<{ progresso: TrainingProgress }>(endpoint, write("POST", { ...payload, revisao: course.revisao }));
       setDetail((current) => current ? { ...current, progresso: result.progresso } : current);
       completed(result.progresso);
     } catch (failure) {

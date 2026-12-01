@@ -13,6 +13,7 @@
 }
 .kids-portal > .kids-paper { max-width: 44rem; margin: auto; }
 .kids-paper-header { margin-bottom: 1.5rem; }
+.kids-paper-header > .text-link, .kids-portal-actions .text-link { min-height: 2.75rem; }
 .kids-paper-header h1 { margin-top: .65rem; font-size: clamp(1.8rem, 5vw, 2.5rem); }
 .kids-paper-header p,.kids-muted { color: #455d79; }
 .kids-form { display: grid; gap: .85rem; align-items: end; }
@@ -27,7 +28,7 @@
   min-height: 2.75rem;
 }
 .kids-form button,.kids-form a { justify-self: start; }
-.kids-portal-actions { display: flex; justify-content: flex-end; margin: -1.5rem 0 1rem; }
+.kids-portal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .85rem; margin: 0 0 1rem; }
 .kids-invite-form { grid-template-columns: minmax(0, 1fr) auto; }
 .kids-links { display: grid; gap: 1rem; margin-top: 2rem; }
 .kids-link-item { display: grid; gap: .6rem; border: 1px solid #d9e4f0; padding: .85rem 1rem; border-radius: .85rem; }
@@ -124,6 +125,30 @@
 @media (max-width: 50rem) { .kids-activities { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 33rem) {
   .kids-invite-form { grid-template-columns: minmax(0, 1fr); }
-  .kids-portal-actions { margin-top: -.75rem; }
   .kids-story-controls .btn { padding-inline: .6rem; }
 }
+
+.kids-turma-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  margin-block: 16px;
+}
+.kids-turma-group {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.kids-turma-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+.kids-turma-list, .kids-turma-activities { display: grid; gap: 10px; list-style: none; padding: 0; }
+.kids-turma-list li, .kids-attendance { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.kids-attendance { margin-top: 10px; justify-content: space-between; }
+.kids-turma-activities h4 { font-weight: 800; }
+.kids-programacao { margin-top: 16px; display: grid; gap: 8px; }
+.kids-programacao h4 { font-weight: 800; }
+.kids-programacao li { padding-block: 6px; }

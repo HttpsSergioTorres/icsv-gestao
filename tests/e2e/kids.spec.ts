@@ -24,7 +24,12 @@ test("responsável externo solicita vínculo, aceita o termo e joga no perfil Ki
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha").fill(password);
   await page.getByRole("button", { name: "Criar conta de responsável" }).click();
-  await expect(page.getByText("Conta criada.", { exact: false })).toBeVisible();
+  await expect(page.getByText(/Entre na sua conta para gerenciar vínculos/)).toBeVisible();
+  const repeatedSignup = await page.request.post("/api/kids/cadastro", { data: {
+    nome: "Outro nome fictício", email: email.toUpperCase(), senha: "Outra-Senha-Ficticia-2026!",
+  } });
+  expect(repeatedSignup.status()).toBe(201);
+  expect(await repeatedSignup.text()).toBe("");
   await page.getByRole("link", { name: "Entrar", exact: true }).click();
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha", { exact: true }).fill(password);
@@ -41,14 +46,18 @@ test("responsável externo solicita vínculo, aceita o termo e joga no perfil Ki
   await page.getByRole("button", { name: "Solicitar vínculo" }).click();
   await expect(page.getByText("Aguardando confirmação", { exact: true })).toBeVisible();
   await expect(page.getByText(childName, { exact: true })).toHaveCount(0);
+  expect((await page.request.post("/api/kids/vinculos", { data: { codigo } })).status()).toBe(400);
 
   const pending = await (await request.get("/api/kids/administracao")).json() as {
     vinculos: { id: string; email: string; status: string }[];
   };
   const match = pending.vinculos.find((link) => link.email === email);
   expect(match?.status).toBe("pendente");
+  const { termo } = await (await page.request.get("/api/kids/vinculos")).json() as {
+    termo: { versao: string; identificador: string };
+  };
   expect((await page.request.post(`/api/kids/vinculos/${match?.id}/aceite`, {
-    data: { aceite: true, versao: "demo-2026-11" },
+    data: { aceite: true, versao: termo.versao, identificador: termo.identificador },
   })).status()).toBe(409);
   expect((await page.request.patch(`/api/kids/vinculos/${match?.id}`, {
     data: { acao: "confirmar" },
@@ -57,6 +66,10 @@ test("responsável externo solicita vínculo, aceita o termo e joga no perfil Ki
   expect((await request.patch(`/api/kids/vinculos/${match?.id}`, {
     data: { acao: "confirmar" },
   })).status()).toBe(204);
+  const otherTerm = termo.identificador === "0".repeat(64) ? "1".repeat(64) : "0".repeat(64);
+  expect((await page.request.post(`/api/kids/vinculos/${match?.id}/aceite`, {
+    data: { aceite: true, versao: termo.versao, identificador: otherTerm },
+  })).status()).toBe(409);
   const beforeConsent = await (await page.request.get("/api/auth/profile")).json() as { profiles: Profile[] };
   expect(beforeConsent.profiles.map(({ nome }) => nome)).toEqual(["Responsável Kids"]);
   await page.reload();

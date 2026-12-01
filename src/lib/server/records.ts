@@ -152,8 +152,18 @@ async function prepareRecord(
       throw new ApiError(400, "Selecione a congregação para este perfil.");
     }
     if (id === actor.id && (data.ativo !== true || data.perfilId !== actor.profileId ||
-        congregationId !== actor.congregacaoId)) {
+        congregationId !== actor.congregacaoId ||
+        (data.pessoaId ?? null) !== (previous?.data.pessoaId ?? null))) {
       throw new ApiError(403, "Outra conta administrativa precisa alterar estas opções da sua conta.");
+    }
+    if (data.pessoaId && data.pessoaId !== previous?.data.pessoaId) {
+      assertGrant(actor, "pessoas:read");
+      if (!congregationId) throw new ApiError(400, "Selecione a congregação da pessoa vinculada.");
+      const { rowCount } = await client.query(`
+        SELECT 1 FROM icsv_records WHERE resource = 'usuarios' AND deleted_at IS NULL
+          AND id <> $1 AND lower(data->>'pessoaId') = lower($2) LIMIT 1
+      `, [id, data.pessoaId]);
+      if (rowCount) throw new ApiError(409, "A pessoa já está vinculada a uma conta.");
     }
     if (previous && id !== actor.id) await assertManageAccount(actor, id, client);
     if (previous && await isManagedAccount(client, id) &&
@@ -169,12 +179,21 @@ async function prepareRecord(
       throw new ApiError(403, "Este perfil não pode ser alterado pela sua conta.");
     }
     if (previous && previous.data.escopo !== data.escopo) {
+      const { rowCount } = await client.query("SELECT 1 FROM icsv_account_access WHERE profile_id = $1 LIMIT 1", [id]);
+      if (rowCount) throw new ApiError(409, "Remova os acessos vinculados ao perfil antes de alterar seu escopo.");
       await ensureUnreferenced(client, id, "Remova o vínculo das contas antes de alterar o escopo.");
     }
   }
 
   if (previous && previous.congregation_id !== congregationId) {
     await ensureUnreferenced(client, id, "O registro possui vínculos e sua congregação não pode ser alterada.");
+    if (resource === "movimentacoes") {
+      const { rowCount } = await client.query(`
+        SELECT 1 FROM icsv_finance_allocations
+        WHERE movement_id = $1 AND (segment IS NOT NULL OR bank_account_id IS NOT NULL)
+      `, [id]);
+      if (rowCount) throw new ApiError(409, "Remova a classificação e a conta antes de mudar a congregação.");
+    }
   }
 
   const links: { field: string; target: ResourceRow }[] = [];
@@ -351,9 +370,11 @@ async function save(
     await updatePassword(client, id, await hashPassword(password));
   }
   const identityChanged = resource === "usuarios" && previous &&
-    (previous.data.email !== data.email || previous.data.perfilId !== data.perfilId ||
+    (previous.data.email !== data.email || previous.data.perfilId !== data.perfilId || previous.data.pessoaId !== data.pessoaId ||
       previous.congregation_id !== congregationId);
-  if (identityChanged || (previous?.data.ativo === true && data.ativo === false)) {
+  const profileChanged = resource === "perfis" && previous
+    && (previous.data.escopo !== data.escopo || JSON.stringify(previous.data.permissoes) !== JSON.stringify(data.permissoes));
+  if (identityChanged || profileChanged || (previous?.data.ativo === true && data.ativo === false)) {
     await revokeAffectedSessions(client, resource, id);
   }
 
@@ -371,12 +392,12 @@ async function revokeAffectedSessions(client: PoolClient, resource: ResourceName
   }
   if (resource === "perfis" || resource === "congregacoes") {
     const selector = resource === "perfis"
-      ? "u.data->>'perfilId' = $1::text"
-      : "u.congregation_id = $1::uuid AND EXISTS (SELECT 1 FROM icsv_records p WHERE p.id = (u.data->>'perfilId')::uuid AND p.data->>'escopo' = 'congregacao')";
+      ? "a.profile_id = $1"
+      : "a.congregation_id = $1";
     for (const table of ["icsv_sessions", "icsv_recovery"]) {
       await client.query(`
-        DELETE FROM ${table} s USING icsv_records u
-        WHERE s.user_id = u.id AND u.resource = 'usuarios' AND (${selector})
+        DELETE FROM ${table} s USING icsv_account_access a
+        WHERE s.user_id = a.user_id AND (${selector})
       `, [id]);
     }
   }
@@ -420,6 +441,9 @@ export async function createRecord(actor: Actor, resource: ResourceName, input: 
       const item = await save(client, current, resource, randomUUID(), data);
       await setUserAssignments(client, item.id, profileIds, congregationId);
       return item;
+    }
+    if (resource === "usuarios" && process.env.ICSV_APP_ORIGIN) {
+      throw new ApiError(400, "Crie a conta com os acessos autorizados para a sede.");
     }
     const data = getResourceSchema(resource).parse(input);
     if (resource === "congregacoes" && current.scope !== "campo") {

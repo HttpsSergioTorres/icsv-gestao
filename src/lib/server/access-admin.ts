@@ -7,10 +7,9 @@ import { ApiError } from "./http";
 
 export async function headquarters(client?: PoolClient) {
   const { rows } = await (client ?? database()).query<{ id: string; nome: string }>(`
-    SELECT id, data->>'nome' AS nome FROM icsv_records
-    WHERE resource = 'congregacoes' AND deleted_at IS NULL AND data->>'ativo' = 'true'
-      AND lower(data->>'nome') IN ('icsv san vale', 'sede campo san vale')
-    ORDER BY (lower(data->>'nome') = 'icsv san vale') DESC, created_at, id LIMIT 1
+    SELECT c.id, c.data->>'nome' AS nome
+    FROM icsv_site_settings s JOIN icsv_records c ON c.id = s.headquarters_id
+    WHERE c.resource = 'congregacoes' AND c.deleted_at IS NULL AND c.data->>'ativo' = 'true'
   `);
   if (!rows[0]) throw new ApiError(409, "A sede ICSV San Vale ainda não está habilitada.");
   return rows[0];
@@ -45,8 +44,8 @@ export async function grantKidsProfile(client: PoolClient, userId: string, congr
   if (result.rowCount) {
     // Preserve the original profile and scope when a legacy member gains access to Kids.
     await client.query(`
-      INSERT INTO icsv_access_assignments (user_id, profile_id, congregation_id)
-      SELECT id, (data->>'perfilId')::uuid, congregation_id FROM icsv_records
+      INSERT INTO icsv_access_assignments (id, user_id, profile_id, congregation_id)
+      SELECT id, id, (data->>'perfilId')::uuid, congregation_id FROM icsv_records
       WHERE id = $1 AND resource = 'usuarios' AND data->>'perfilId' IS NOT NULL
     `, [userId]);
   }

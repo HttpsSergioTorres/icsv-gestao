@@ -28,6 +28,13 @@ export async function transaction<T>(work: (client: PoolClient) => Promise<T>) {
   }
 }
 
+export function readSnapshot<T>(read: (client: PoolClient) => Promise<T>) {
+  return transaction(async (client) => {
+    await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    return read(client);
+  });
+}
+
 export function recordTransaction<T>(work: (client: PoolClient) => Promise<T>) {
   return transaction(async (client) => {
     // Keep account and record changes consistent with checks spanning multiple records.

@@ -1,3 +1,3 @@
 name = "backend"
-description = "Persistência, APIs e autorização"
-developer_instructions = "Implemente migrações e regras de serviço verificáveis. Valide permissões e escopo em cada operação, inclusive vínculos."
+description = "Desenvolvimento e resolução de problemas ponta a ponta"
+developer_instructions = "Implemente correções no frontend, backend e banco dentro da frente atribuída. Reutilize contratos existentes. Valide persistência, autorização e consistência em transações ou reenvios. Entregue mudanças que passaram por revisão e regressão."

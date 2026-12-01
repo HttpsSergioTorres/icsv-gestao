@@ -69,4 +69,62 @@ export async function seedKids(client, { id, congregationId, adminId, ordinaryUs
       ON CONFLICT DO NOTHING
     `, [linkId, demoKidsTerm.version, demoHash, guardianId]);
   }
+
+  const teacherProfile = id(16);
+  const teacher = id(1146);
+  await client.query(`
+    INSERT INTO icsv_records (id, resource, data)
+    VALUES ($1, 'perfis', $2) ON CONFLICT (id) DO NOTHING
+  `, [teacherProfile, { nome: 'Professor Kids', escopo: 'congregacao', ativo: true, permissoes: ['kids:staff'] }]);
+  await client.query(`
+    INSERT INTO icsv_records (id, resource, congregation_id, data)
+    VALUES ($1, 'usuarios', $2, $3) ON CONFLICT (id) DO NOTHING
+  `, [teacher, congregationId, {
+    nome: 'Professora Kids (fictícia)', email: 'professor@icsv.example', ativo: true,
+    congregacaoId: congregationId, perfilId: teacherProfile,
+  }]);
+  await client.query(`
+    INSERT INTO icsv_record_links (source_id, field, target_id, target_resource)
+    VALUES ($1, 'perfilId', $2, 'perfis'), ($1, 'congregacaoId', $3, 'congregacoes')
+    ON CONFLICT DO NOTHING
+  `, [teacher, teacherProfile, congregationId]);
+  const teacherSalt = randomBytes(16).toString('hex');
+  const teacherPassword = `${teacherSalt}:${scryptSync('ICSV-demo-2026!', teacherSalt, 64).toString('hex')}`;
+  await client.query(`
+    INSERT INTO icsv_credentials (user_id, password_hash) VALUES ($1, $2)
+    ON CONFLICT (user_id) DO NOTHING
+  `, [teacher, teacherPassword]);
+  const turma = [
+    { id: id(1150), nome: 'Turma Sementes', aluno: children[0].id, atividadeId: id(1152), atividade: 'Encontro das Sementes' },
+    { id: id(1151), nome: 'Turma Esperança', aluno: children[1].id, atividadeId: id(1153), atividade: 'Encontro da Esperança' },
+  ];
+  for (const turmaDemo of turma) {
+    await client.query(`
+      INSERT INTO icsv_kids_classes (id, congregation_id, name, description)
+      VALUES ($1, $2, $3, 'Programação infantil de demonstração.') ON CONFLICT (id) DO NOTHING
+    `, [turmaDemo.id, congregationId, turmaDemo.nome]);
+    await client.query(`
+      INSERT INTO icsv_kids_enrollments (class_id, child_id, enrolled_at)
+      VALUES ($1, $2, now() - interval '7 days') ON CONFLICT DO NOTHING
+    `, [turmaDemo.id, turmaDemo.aluno]);
+    await client.query(`
+      INSERT INTO icsv_kids_activities (id, class_id, title, starts_at, description, created_by)
+      VALUES ($1, $2, $3, now() - interval '1 day', 'Leitura e conversa sobre a história bíblica do dia.', $4)
+      ON CONFLICT (id) DO NOTHING
+    `, [turmaDemo.atividadeId, turmaDemo.id, turmaDemo.atividade, adminId]);
+    await client.query(`
+      INSERT INTO icsv_kids_attendance (activity_id, class_id, child_id, present, marked_by)
+      VALUES ($1, $2, $3, true, $4) ON CONFLICT DO NOTHING
+    `, [turmaDemo.atividadeId, turmaDemo.id, turmaDemo.aluno, adminId]);
+  }
+  await client.query(`
+    INSERT INTO icsv_kids_class_staff (class_id, user_id, assigned_by)
+    VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+  `, [turma[0].id, teacher, adminId]);
+  await client.query(`
+    INSERT INTO icsv_kids_activities (id, class_id, title, starts_at, description, created_by)
+    VALUES ($1, $2, 'Próximo encontro de leitura', now() + interval '5 days', 'Encontro da turma.', $3)
+    ON CONFLICT (id) DO NOTHING
+  `, [id(1154), turma[0].id, adminId]);
+
 }

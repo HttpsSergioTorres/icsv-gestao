@@ -41,7 +41,7 @@ test("administração cria conta da sede e o usuário escolhe e troca somente se
   await page.getByRole("button", { name: /Menu da conta/ }).click();
   await page.getByRole("link", { name: "Trocar perfil" }).click();
   await page.getByRole("button", { name: /Usuário comum/ }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/membro$/);
   await expect(await page.request.get("/api/financeiro/relatorios")).toBeOK();
   expect((await page.request.get("/api/financeiro/painel")).status()).toBe(403);
 });

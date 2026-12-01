@@ -1,0 +1,230 @@
+.conecta-stack {
+  display: grid;
+  gap: clamp(1rem, 2vw, 1.55rem);
+  min-width: 0;
+}
+
+.conecta-nav, .conecta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.conecta-nav [aria-pressed="true"] {
+  background: var(--navy-deep, #0b203a);
+  color: white;
+  border-color: var(--navy-deep, #0b203a);
+}
+
+.conecta-nav button, .conecta-actions button, .conecta-action {
+  min-height: 2.75rem;
+}
+
+.conecta-panel {
+  display: grid;
+  align-content: start;
+  gap: .75rem;
+  min-width: 0;
+  padding: clamp(.95rem, 2vw, 1.5rem);
+  background: white;
+  border: 1px solid var(--surface-lines, #dce4ef);
+  border-radius: .75rem;
+}
+
+.conecta-stack h2 {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  color: var(--navy, #102849);
+  font-family: var(--font-heading);
+  font-size: clamp(1.25rem, 2vw, 1.6rem);
+  font-weight: 600;
+}
+
+.conecta-stack h3 {
+  color: var(--navy, #102849);
+  font-size: 1.07rem;
+  font-weight: 800;
+}
+
+.conecta-panel p, .conecta-info {
+  color: var(--text-muted, #485b72);
+  overflow-wrap: anywhere;
+}
+
+.conecta-info {
+  padding: .85rem 1rem;
+  background: #eaf2fc;
+  border: 1px solid #d4e2f4;
+  border-radius: .6rem;
+}
+
+.conecta-cards, .conecta-fields, .conecta-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+  gap: .8rem;
+  min-width: 0;
+}
+
+.conecta-card .btn, .conecta-action {
+  justify-self: start;
+}
+
+.conecta-card > button, .conecta-section-heading > button {
+  min-height: 2.75rem;
+}
+
+.conecta-type {
+  justify-self: start;
+  padding: .17rem .6rem;
+  border-radius: 1rem;
+  color: #153a67;
+  background: #e8f1fb;
+  font-size: .8rem;
+  font-weight: 800;
+}
+
+.conecta-company-name {
+  font-weight: 800;
+}
+
+.conecta-form, .conecta-consent, .conecta-field-box {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+}
+
+.conecta-form {
+  gap: .85rem;
+}
+
+.conecta-consent, .conecta-edit {
+  padding: .85rem;
+  background: #f5f8fc;
+  border: 1px solid var(--surface-lines, #dce4ef);
+  border-radius: .55rem;
+}
+
+.conecta-consent legend {
+  padding: 0 .3rem;
+  font-weight: 800;
+}
+
+.conecta-icon-label, .conecta-check {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.conecta-field {
+  display: grid;
+  gap: .32rem;
+  align-content: start;
+  min-width: 0;
+  font-weight: 750;
+}
+
+.conecta-field input, .conecta-field select, .conecta-field textarea {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: .56rem .65rem;
+  border: 1px solid var(--field-lines, #7890ad);
+  border-radius: .5rem;
+  background: white;
+  color: var(--ink, #172b44);
+  font-weight: 500;
+}
+
+.conecta-check {
+  min-height: 2.75rem;
+}
+
+.conecta-check input {
+  flex: 0 0 auto;
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: var(--primary, #194375);
+}
+
+.conecta-visibility {
+  color: #194375;
+  font-size: .9rem;
+}
+
+.conecta-section-heading, .conecta-list-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: .6rem 1rem;
+}
+
+.conecta-list-row {
+  padding-block: .65rem;
+}
+
+.conecta-owned-opportunity, .conecta-interest-list > li {
+  border-top: 1px solid var(--surface-lines, #dce4ef);
+}
+
+.conecta-owned-opportunity summary {
+  padding-block: .55rem;
+  color: var(--primary, #194375);
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.conecta-interest-list > li {
+  padding-block: .5rem;
+}
+
+.conecta-details {
+  display: grid;
+  gap: .4rem;
+}
+
+.conecta-details dt {
+  color: var(--text-muted, #485b72);
+  font-size: .78rem;
+  font-weight: 800;
+}
+
+.conecta-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.conecta-metrics > div {
+  padding: .75rem;
+  background: #f5f8fc;
+  border: 1px solid var(--surface-lines, #dce4ef);
+  border-radius: .5rem;
+}
+
+.conecta-metrics dt {
+  color: var(--text-muted, #485b72);
+  font-size: .85rem;
+  font-weight: 800;
+}
+
+.conecta-metrics dd {
+  margin: 0;
+  color: var(--navy, #102849);
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.conecta-counts li {
+  display: flex;
+  justify-content: space-between;
+  gap: .6rem;
+  padding-block: .35rem;
+  border-bottom: 1px solid var(--surface-lines, #dce4ef);
+}
+
+@media (max-width: 520px) {
+  .conecta-nav { display: grid; grid-template-columns: 1fr; }
+  .conecta-nav button { justify-content: flex-start; }
+  .conecta-section-heading { display: grid; }
+  .conecta-section-heading .btn { justify-self: start; }
+}

@@ -62,3 +62,41 @@
     white-space: normal;
   }
 }
+
+.finance-publication {
+  background: var(--surface, white);
+  border: 1px solid var(--surface-lines, #d9e1eb);
+  border-radius: 0.8rem;
+  margin-block: 0.8rem;
+  padding: 1rem;
+}
+
+.finance-publication-header {
+  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  justify-content: space-between;
+}
+
+.finance-publication-header h3 {
+  color: var(--ink, #10213c);
+  font-size: 1rem;
+  font-weight: 700;
+  margin-block: 0 0.35rem;
+}
+
+.finance-publication details {
+  margin-top: 0.75rem;
+}
+
+.finance-publication summary {
+  color: var(--primary, #123e7a);
+  cursor: pointer;
+  padding-block: 0.55rem;
+  width: fit-content;
+}
+
+.finance-publication details .report-metrics {
+  margin-top: 0.6rem;
+}

@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import { headquarters } from "./access-admin";
 import { assertGrant, requireUser, type Actor } from "./auth";
-import { database, recordTransaction } from "./db";
+import { readSnapshot, recordTransaction } from "./db";
 import { ApiError } from "./http";
 
 type Audience = "geral" | "kids";
@@ -43,31 +43,31 @@ async function communicationContext(actor: Actor, client?: PoolClient) {
   return { congregationId, audience, permissions: permissions(actor) };
 }
 
-export async function readCommunications(actor: Actor) {
-  const context = await communicationContext(actor);
-  const db = database();
-  const [notices, prayers, personal] = await Promise.all([
-    db.query<Notice>(`
+export function readCommunications() {
+  return readSnapshot(async (client) => {
+    const actor = await requireUser(client);
+    const context = await communicationContext(actor, client);
+    const notices = await client.query<Notice>(`
       SELECT id, title AS titulo, body AS texto, audience AS publico, created_at AS "criadoEm"
       FROM icsv_notices WHERE congregation_id = $1 AND audience IN ('todos', $2)
       ORDER BY created_at DESC, id
-    `, [context.congregationId, context.audience]),
-    db.query<PublicPrayer>(`
+    `, [context.congregationId, context.audience]);
+    const prayers = await client.query<PublicPrayer>(`
       SELECT p.id, p.body AS texto, p.anonymous AS anonimo, p.created_at AS "criadoEm",
         CASE WHEN p.anonymous THEN NULL ELSE u.data->>'nome' END AS autor
       FROM icsv_prayer_requests p
       JOIN icsv_records u ON u.id = p.author_id
       WHERE p.congregation_id = $1 AND p.audience = $2 AND p.status = 'aprovado'
       ORDER BY p.moderated_at DESC, p.id
-    `, [context.congregationId, context.audience]),
-    db.query<OwnPrayer>(`
+    `, [context.congregationId, context.audience]);
+    const personal = await client.query<OwnPrayer>(`
       SELECT id, body AS texto, anonymous AS anonimo, status, created_at AS "criadoEm"
       FROM icsv_prayer_requests
       WHERE congregation_id = $1 AND author_id = $2 AND audience = $3
       ORDER BY created_at DESC, id
-    `, [context.congregationId, actor.id, context.audience]),
-  ]);
-  return { avisos: notices.rows, pedidos: prayers.rows, meusPedidos: personal.rows, permissions: context.permissions };
+    `, [context.congregationId, actor.id, context.audience]);
+    return { avisos: notices.rows, pedidos: prayers.rows, meusPedidos: personal.rows, permissions: context.permissions };
+  });
 }
 
 export async function createNotice(input: unknown) {
@@ -99,18 +99,21 @@ export async function createPrayer(input: unknown) {
   });
 }
 
-export async function readModeration(actor: Actor) {
-  const context = await communicationContext(actor);
-  if (!context.permissions.moderate) throw new ApiError(403, "Seu perfil não pode moderar pedidos.");
-  const { rows } = await database().query<ModerationPrayer>(`
-    SELECT p.id, p.body AS texto, p.anonymous AS anonimo, p.created_at AS "criadoEm",
-      p.status, p.audience AS publico, u.data->>'nome' AS autor
-    FROM icsv_prayer_requests p
-    JOIN icsv_records u ON u.id = p.author_id
-    WHERE p.congregation_id = $1
-    ORDER BY (p.status = 'pendente') DESC, p.created_at DESC, p.id
-  `, [context.congregationId]);
-  return rows;
+export function readModeration() {
+  return readSnapshot(async (client) => {
+    const actor = await requireUser(client);
+    const context = await communicationContext(actor, client);
+    if (!context.permissions.moderate) throw new ApiError(403, "Seu perfil não pode moderar pedidos.");
+    const { rows } = await client.query<ModerationPrayer>(`
+      SELECT p.id, p.body AS texto, p.anonymous AS anonimo, p.created_at AS "criadoEm",
+        p.status, p.audience AS publico, u.data->>'nome' AS autor
+      FROM icsv_prayer_requests p
+      JOIN icsv_records u ON u.id = p.author_id
+      WHERE p.congregation_id = $1
+      ORDER BY (p.status = 'pendente') DESC, p.created_at DESC, p.id
+    `, [context.congregationId]);
+    return rows;
+  });
 }
 
 export async function moderatePrayer(id: string, input: unknown) {

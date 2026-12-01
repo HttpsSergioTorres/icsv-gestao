@@ -217,7 +217,7 @@ function RegistroEditor({ resource, editor, options, filters, close, finish }: {
   const create = editor.mode === 'create'
   const ownAccount = resource === 'usuarios' && item?.id === user.id
   const editableFields = ownAccount
-    ? definition.fields.filter((field) => !['senha', 'ativo', 'perfilId', 'congregacaoId'].includes(field.key))
+    ? definition.fields.filter((field) => !['senha', 'ativo', 'perfilId', 'congregacaoId', 'pessoaId'].includes(field.key))
     : definition.fields
   const assignAccess = resource === 'usuarios' && create
   const fields = assignAccess ? editableFields.filter((field) => !['perfilId', 'congregacaoId'].includes(field.key))

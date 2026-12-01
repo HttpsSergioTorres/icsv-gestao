@@ -46,6 +46,11 @@ export function guardOrigin(request: Request) {
     throw new ApiError(403, "A origem da requisição não é permitida.");
   }
   const origin = request.headers.get("origin");
+  const publicOrigin = process.env.ICSV_APP_ORIGIN;
+  if (publicOrigin) {
+    if (origin !== publicOrigin) throw new ApiError(403, "A origem da requisição não é permitida.");
+    return;
+  }
   if (!origin) return;
   const requestUrl = new URL(request.url);
   const host = request.headers.get("host");

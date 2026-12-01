@@ -21,7 +21,7 @@ export function kidsTerm() {
     ? { version, text, demo: false }
     : null;
   const term = version || text ? configured
-    : process.env.ICSV_KIDS_DEMO === "true" && localDatabase() ? demoKidsTerm : null;
+    : !process.env.ICSV_APP_ORIGIN && process.env.ICSV_KIDS_DEMO === "true" && localDatabase() ? demoKidsTerm : null;
   if (!term) return null;
   return { ...term, hash: createHash("sha256").update(term.text).digest("hex") };
 }

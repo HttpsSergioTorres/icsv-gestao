@@ -18,6 +18,9 @@ const groups = [
     title: 'Visão geral',
     links: [
       { href: '/', label: 'Painel geral', icon: LayoutDashboard },
+      { href: '/membro', label: 'Área do Membro', icon: UserRound },
+      { href: '/membro/cultos', label: 'Publicação de cultos', icon: CalendarDays },
+      { href: '/conecta', label: 'Conecta ICSV', icon: Users },
       { href: '/agenda', label: 'Agenda e eventos', icon: CalendarDays, resource: 'eventos' },
     ],
   },
@@ -47,6 +50,7 @@ const groups = [
       { href: '/tutorial', label: 'Tutorial do Sistema', icon: CircleHelp },
       { href: '/kids', label: 'Espaço Kids', icon: Church },
       { href: '/kids/vinculos', label: 'Vínculos Kids', icon: ShieldCheck },
+      { href: '/kids/turmas', label: 'Turmas Kids', icon: Users },
       { href: '/responsavel', label: 'Meus vínculos Kids', icon: Users },
     ],
   },
@@ -89,6 +93,19 @@ export function GestaoShell({ children }: { children: ReactNode }) {
   const main = useRef<HTMLElement>(null)
   const profileTrigger = useRef<HTMLButtonElement>(null)
   const menuFocusTarget = useRef<'toggle' | 'content' | 'brand' | null>(null)
+
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) window.location.reload();
+    }
+    window.addEventListener("pageshow", onPageShow);
+    const channel = "BroadcastChannel" in window ? new BroadcastChannel("icsv-session") : null;
+    if (channel) channel.onmessage = () => window.location.reload();
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      channel?.close();
+    };
+  }, []);
 
   const closeMenu = useCallback((target: typeof menuFocusTarget.current) => {
     menuFocusTarget.current = target
@@ -214,17 +231,24 @@ export function GestaoShell({ children }: { children: ReactNode }) {
           <Link className="sidebar-brand" href={user.home} onNavigate={navigateFromMenu} aria-label="ICSV Gestão, painel geral"><Marca /></Link>
           <button ref={menuClose} className="icon-button sidebar-close" type="button" aria-label="Fechar menu" onClick={() => closeMenu('toggle')}><X size={20} /></button>
           <nav className="side-nav" aria-label="Navegação principal">
+            <section><ul><li><Link href="/selecionar-perfil" onNavigate={navigateFromMenu}>
+              <LayoutDashboard size={17} aria-hidden="true" />Central de módulos
+            </Link></li></ul></section>
             {groups.map(({ title, links }) => {
               const allowed = links.filter((link) => {
                 if (link.href.startsWith('/financeiro/')) return user.grants.includes('finance:manage')
-                  || (link.href.endsWith('/relatorios') && user.grants.includes('finance:report'))
+                  || (link.href.endsWith('/relatorios') && ['finance:report', 'finance:review', 'finance:publish'].some((grant) => user.grants.includes(grant)))
+                if (link.href === '/membro') return user.grants.includes('member:read')
+                if (link.href === '/membro/cultos') return user.grants.includes('member:manage')
+                if (link.href === '/conecta') return user.grants.some((grant) => grant === 'conecta:use' || grant === 'conecta:manage')
+                if (link.href === '/kids/turmas') return user.grants.some((grant) => grant === 'kids:staff' || grant === 'kids:manage')
                 if (link.href === '/relatorios') return user.canViewReports
                 if (link.href === '/treinamentos') return user.grants.some((grant) => grant.startsWith('training:'))
                 if (link.href === '/tutorial') return user.grants.includes('tutorial:read')
                 if (link.href === '/kids') return user.grants.includes('kids:play')
                 if (link.href === '/kids/vinculos') return user.grants.includes('kids:manage')
                 if (link.href === '/responsavel') return user.grants.includes('kids:guardian') || user.grants.includes('communications:use') && !user.grants.includes('kids:play')
-                if (link.href === '/' && ['/kids', '/responsavel', '/tutorial'].includes(user.home)) return false
+                if (link.href === '/' && ['/kids', '/responsavel', '/tutorial', '/membro', '/kids/turmas'].includes(user.home)) return false
                 return !('resource' in link) || !link.resource || user.permissions[link.resource]?.read
               })
               if (!allowed.length) return null
@@ -255,9 +279,9 @@ export function GestaoShell({ children }: { children: ReactNode }) {
                 <ChevronDown className="profile-chevron" size={15} aria-hidden="true" />
               </button>
               {profileOpen && <div className="profile-popover">
-                <p>{user.email}</p>
+                {user.email && <p>{user.email}</p>}
                 <Link className="profile-action" href="/selecionar-perfil" onClick={() => setProfileOpen(false)}><ShieldCheck size={16} aria-hidden="true" />Trocar perfil</Link>
-                <Link className="profile-action" href="/minha-conta" onClick={() => setProfileOpen(false)}><UserRound size={16} aria-hidden="true" />Minha conta</Link>
+                {!user.grants.includes("kids:play") && <Link className="profile-action" href="/minha-conta" onClick={() => setProfileOpen(false)}><UserRound size={16} aria-hidden="true" />Minha conta</Link>}
                 <button type="button" className="profile-action" disabled={leaving} onClick={signOut}><LogOut size={16} />{leaving ? 'Saindo…' : 'Sair'}</button>
                 {logoutError && <p role="alert">{logoutError}</p>}
               </div>}
@@ -271,10 +295,11 @@ export function GestaoShell({ children }: { children: ReactNode }) {
 }
 
 export function AccessDenied() {
+  const user = useContext(SessionContext)
   return <div className="state-card">
     <CircleHelp size={28} aria-hidden="true" />
     <h1>Acesso restrito</h1>
     <p>Seu perfil não tem permissão para consultar este módulo.</p>
-    <Link className="btn btn-secondary" href="/">Voltar ao painel</Link>
+    <Link className="btn btn-secondary" href={user?.home ?? '/'}>Voltar ao início</Link>
   </div>
 }

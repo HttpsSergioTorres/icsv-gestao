@@ -26,3 +26,7 @@ A primeira versão local foi implementada a partir do briefing do ICSV Gestão. 
 ## Evolução da sede
 
 A seleção explícita por perfil e congregação, o Financeiro ampliado, o mural com moderação, o espaço Kids, o Tutorial e os treinamentos estão disponíveis. O [guia de evolução](EVOLUCAO_ICSV.md) descreve a operação e os limites. O [relatório de testes](RELATORIO_TESTES.md) registra a revisão integrada.
+
+## Central de módulos, serviços para membros e preparação da publicação
+
+O ciclo de dezembro de 2026 disponibiliza a Central de módulos, a Área do Membro com publicações de cultos e contato próprio, o Conecta ICSV com adesão voluntária, a publicação financeira com permissões por etapa e a gestão de turmas Kids. O retorno de Vínculos Kids mantém o perfil ativo. A suíte integrada usa Chromium e PostgreSQL 17 isolado. O funcionamento e as decisões pendentes estão registrados no [guia dos fluxos](FLUXOS_ICSV.md), no [ciclo de UX](docs/CICLO_UX.md) e no [guia de publicação](docs/PUBLICACAO.md).

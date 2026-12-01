@@ -68,13 +68,25 @@ test("restringe os cursos ao ministério, mantém o gabarito no servidor e bloqu
     expect((await volunteer.patch(`/api/treinamentos/${id}`, { data: { titulo: "Tentativa de edição" } })).status()).toBe(403);
 
     const wrongAnswer = { questaoId: detail.course.questoes[0].id, opcao: 1 };
+    await expect(await request.patch(`/api/treinamentos/${id}`, {
+      data: { titulo: label("Curso revisado") },
+    })).toBeOK();
+    const stale = await volunteer.post(`/api/treinamentos/${id}`, { data: {
+      acao: "enviar-questionario", revisao: detail.course.revisao,
+      envioId: randomUUID(), respostas: [wrongAnswer],
+    } });
+    expect(stale.status()).toBe(409);
+    const revised = await getCourse(volunteer, id);
+    expect(revised.progresso?.tentativasRestantes).toBe(3);
+    expect(revised.course.revisao).not.toBe(detail.course.revisao);
+    const revisao = revised.course.revisao;
     const invalid = await volunteer.post(`/api/treinamentos/${id}`, { data: {
-      acao: "enviar-questionario", envioId: randomUUID(), respostas: [wrongAnswer, wrongAnswer],
+      acao: "enviar-questionario", revisao, envioId: randomUUID(), respostas: [wrongAnswer, wrongAnswer],
     } });
     expect(invalid.status()).toBe(400);
     expect((await getCourse(volunteer, id)).progresso?.tentativasRestantes).toBe(3);
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      const submission = { acao: "enviar-questionario", envioId: randomUUID(), respostas: [wrongAnswer] };
+      const submission = { acao: "enviar-questionario", revisao, envioId: randomUUID(), respostas: [wrongAnswer] };
       const response = await volunteer.post(`/api/treinamentos/${id}`, { data: submission });
       await expect(response).toBeOK();
       const { progresso } = await response.json() as { progresso: TrainingProgress };
@@ -90,7 +102,7 @@ test("restringe os cursos ao ministério, mantém o gabarito no servidor e bloqu
     }
 
     const fourth = await volunteer.post(`/api/treinamentos/${id}`, { data: {
-      acao: "enviar-questionario", envioId: randomUUID(), respostas: [wrongAnswer],
+      acao: "enviar-questionario", revisao, envioId: randomUUID(), respostas: [wrongAnswer],
     } });
     expect(fourth.status()).toBe(409);
     expect((await getCourse(volunteer, id)).progresso).toMatchObject({
@@ -126,7 +138,8 @@ test("libera o certificado individual após aprovação e conclusão das aulas o
   expect(approved.progresso?.tentativas).toMatchObject([{ ordem: 1, nota: 100, aprovada: true }]);
 
   const resubmit = await page.request.post(`/api/treinamentos/${id}`, { data: {
-    acao: "enviar-questionario", envioId: randomUUID(), respostas: [{ questaoId: approved.course.questoes[0].id, opcao: 0 }],
+    acao: "enviar-questionario", revisao: approved.course.revisao, envioId: randomUUID(),
+    respostas: [{ questaoId: approved.course.questoes[0].id, opcao: 0 }],
   } });
   expect(resubmit.status()).toBe(409);
   await page.getByRole("button", { name: "Concluir aula" }).click();

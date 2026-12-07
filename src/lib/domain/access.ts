@@ -18,6 +18,8 @@ export const extensionPermissions = [
   { value: "member:manage", label: "Publicar programação e histórico de cultos" },
   { value: "conecta:use", label: "Participar voluntariamente do Conecta ICSV" },
   { value: "conecta:manage", label: "Acompanhar os indicadores do Conecta ICSV" },
+  { value: "radio:listen", label: "Ouvir a Rádio Web" },
+  { value: "radio:manage", label: "Configurar a Rádio Web" },
   { value: "kids:staff", label: "Acompanhar as turmas Kids atribuídas" },
   { value: "kids:manage", label: "Confirmar vínculos Kids" },
   { value: "kids:guardian", label: "Gerenciar os próprios vínculos Kids" },
@@ -37,6 +39,8 @@ export function profileHome(grants: Iterable<string>) {
   if (access.has("tutorial:read") && !access.has("dashboard:read")) return "/tutorial";
   if (access.has("member:read") && !access.has("dashboard:read")) return "/membro";
   if (access.has("kids:staff") && !access.has("dashboard:read")) return "/kids/turmas";
+  const radioOnly = [...access].every((grant) => grant === "communications:use" || grant.startsWith("radio:"));
+  if (radioOnly && (access.has("radio:listen") || access.has("radio:manage"))) return "/radio";
   return "/";
 }
 
@@ -45,6 +49,8 @@ const modules = [
   { id: "transparencia", title: "Transparência financeira", href: "/financeiro/relatorios", grants: ["finance:report", "finance:review", "finance:publish"] },
   { id: "financeiro", title: "Gestão financeira", href: "/financeiro/painel", grants: ["finance:manage"] },
   { id: "conecta", title: "Conecta ICSV", href: "/conecta", grants: ["conecta:use", "conecta:manage"] },
+  { id: "radio", title: "Rádio Web", href: "/radio", grants: ["radio:listen", "radio:manage"] },
+  { id: "configurar-radio", title: "Configuração da rádio", href: "/radio/configuracao", grants: ["radio:manage"] },
   { id: "kids", title: "Espaço Kids", href: "/kids", grants: ["kids:play"] },
   { id: "responsavel", title: "Meus vínculos Kids", href: "/responsavel", grants: ["kids:guardian", "member:read"] },
   { id: "turmas-kids", title: "Turmas Kids", href: "/kids/turmas", grants: ["kids:staff", "kids:manage"] },

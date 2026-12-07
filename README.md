@@ -133,5 +133,6 @@ Após o login, use a **Central de módulos** para abrir as áreas permitidas pel
 - **Conecta ICSV** oferece participação voluntária, empresas, vagas, serviços e interesses.
 - **Transparência financeira** disponibiliza apenas os demonstrativos publicados para a congregação.
 - **Turmas Kids** separa programação, presença e consulta de responsáveis.
+- **Rádio Web** oferece escuta para membros autorizados e configuração da emissora pela administração da sede. A igreja conecta o endereço HTTPS do provedor de áudio. [Como usar e configurar a rádio](docs/RADIO_WEB.md)
 
 Consulte o [ciclo de UX e validação](docs/CICLO_UX.md) e o [guia de publicação](docs/PUBLICACAO.md).

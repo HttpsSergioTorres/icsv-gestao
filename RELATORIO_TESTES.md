@@ -116,3 +116,18 @@ A primeira execução integrada em desenvolvimento teve 32 aprovações e três 
 - [Transparência financeira no celular](docs/evidencias/2026-12-01/07-transparencia-mobile.png)
 
 As personas e cenários foram simulados com contas fictícias. Avaliação com membros reais, outros navegadores, cobertura percentual e validação no servidor institucional estão pendentes.
+
+## Rádio Web e Área do Membro em 6 de dezembro de 2026
+
+| Verificação | Resultado observado |
+| --- | --- |
+| Checagem de tipos, build de produção e `git diff --check` | Aprovados. |
+| Unitários | 15 executados, 15 aprovados. |
+| Playwright no build de produção | 42 executados, 42 aprovados em 53,0 s, com Chromium, `next start` e PostgreSQL 17 isolado. |
+| Banco | 17 migrações aplicadas em base vazia. A atualização a partir de `56399d0` conservou a contagem de 51 registros de cadastro e incluiu os três acessos padrão da rádio. A estação iniciou desativada. |
+
+- **Acesso e gravação.** A API rejeitou consulta sem sessão, configuração pelo membro comum e acesso de outra congregação. URLs inválidas ou ausência de fonte impediram a ativação. Uma das duas gravações concorrentes com a mesma revisão foi recusada. A combinação de permissões de rádio e moderação preservou o destino da moderação na Central.
+- **Configuração e escuta.** O operador salvou o endereço, testou o áudio antes de ativar e confirmou a persistência após recarregar. O membro encontrou a rádio pela Central no celular, sem requisições de áudio antes de interagir. A transmissão WAV sintética foi reproduzida por HTTPS interceptado após uma falha simulada. O mesmo cenário confirmou pausa e atualização da disponibilidade ao voltar à aba.
+- **Revisão independente.** Um ensaio em Chromium a 320 px executou áudio MP3 sintético via teclado, ajustou o volume e conferiu a desconexão do player ao sair da página. A Área do Membro apresentou atalhos funcionais para Avisos e Rádio Web.
+
+As capturas foram feitas com uma estação fictícia. A emissão real, a qualidade do áudio e a capacidade de ouvintes dependem da validação com o provedor escolhido pela igreja. [Player no celular](docs/evidencias/2026-12-06/radio-player-mobile.png) · [Configuração administrativa](docs/evidencias/2026-12-06/radio-configuracao-desktop.png)

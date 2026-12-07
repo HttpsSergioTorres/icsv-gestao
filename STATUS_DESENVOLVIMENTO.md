@@ -30,3 +30,7 @@ A seleção explícita por perfil e congregação, o Financeiro ampliado, o mura
 ## Central de módulos, serviços para membros e preparação da publicação
 
 O ciclo de dezembro de 2026 disponibiliza a Central de módulos, a Área do Membro com publicações de cultos e contato próprio, o Conecta ICSV com adesão voluntária, a publicação financeira com permissões por etapa e a gestão de turmas Kids. O retorno de Vínculos Kids mantém o perfil ativo. A suíte integrada usa Chromium e PostgreSQL 17 isolado. O funcionamento e as decisões pendentes estão registrados no [guia dos fluxos](FLUXOS_ICSV.md), no [ciclo de UX](docs/CICLO_UX.md) e no [guia de publicação](docs/PUBLICACAO.md).
+
+## Rádio Web e prioridades dos membros
+
+A sede tem um módulo de rádio com player no navegador e configuração administrativa. A estação começa desativada e depende do endereço de áudio do provedor. A Área do Membro oferece atalhos para os avisos e para a rádio. O [guia de operação](docs/RADIO_WEB.md) explica a ativação. O [backlog dos membros](docs/PRIORIDADES_MEMBROS.md) reúne melhorias de acesso e decisões institucionais pendentes.

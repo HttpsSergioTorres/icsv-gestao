@@ -10,6 +10,7 @@
 | Experiência financeira | `.codex/agents/financeiro.toml` | Lançamentos, extratos, revisão e publicação de demonstrativos. |
 | Oportunidades profissionais | `.codex/agents/conecta.toml` | Participação voluntária, privacidade, empresas e oportunidades. |
 | Espaço Kids | `.codex/agents/kids.toml` | Vínculo, aceite, programação, turma, presença e retorno ao perfil. |
+| Rádio Web | `.codex/agents/radio.toml` | Reprodução, configuração da emissora, visibilidade e testes com áudio fictício. |
 | Segurança e permissões | `.codex/agents/seguranca.toml` | Escopo, sessão, acesso direto e projeção mínima dos dados. |
 | QA e automação | `.codex/agents/qa.toml` | Testes em banco fictício, regressão e evidências. |
 | Desenvolvimento | `.codex/agents/backend.toml` | Correções e integração de interface, serviços, dados e testes. |
@@ -29,6 +30,8 @@ Análise de negócios, arquitetura e revisão técnica continuam disponíveis co
 | Autônomo | Divulga serviços que optou por compartilhar. |
 | Responsável Kids | Vê somente o vínculo e a programação da sua criança, volta à área de origem e usa senha para sair do perfil infantil. |
 | Professor Kids | Abre somente turmas atribuídas e registra presença restrita à turma. |
+| Ouvinte da rádio | Acessa a rádio pela central ou pela Área do Membro e inicia, pausa ou tenta reconectar pelo celular. |
+| Operador da rádio | Configura a estação da sede, verifica a gravação e controla sua disponibilidade para membros. |
 | Financeiro | Alterna para o módulo financeiro e cria registros de receita e despesa. |
 | Gestor financeiro | Revisa, aprova e publica agregados disponibilizados à congregação. |
 | Liderança | Consulta somente os indicadores autorizados da sua congregação. |

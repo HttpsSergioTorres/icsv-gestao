@@ -97,10 +97,10 @@ await withDatabase(async (client) => {
   try {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('icsv_record_mutations'))");
     const grantByProfile = {
-      1: ['finance:manage', 'finance:review', 'finance:publish', 'member:read', 'member:manage', 'conecta:use', 'conecta:manage', 'kids:manage', 'communications:post', 'communications:moderate', 'training:manage', 'tutorial:read'],
+      1: ['finance:manage', 'finance:review', 'finance:publish', 'member:read', 'member:manage', 'conecta:use', 'conecta:manage', 'kids:manage', 'communications:post', 'communications:moderate', 'training:manage', 'tutorial:read', 'radio:manage'],
       2: ['member:manage'],
       6: ['finance:manage'],
-      7: ['training:learn', 'member:read', 'conecta:use'],
+      7: ['training:learn', 'member:read', 'conecta:use', 'radio:listen'],
     };
     for (const [index, nome, escopo, baseline] of profiles) {
       const permissoes = [...new Set([...baseline, 'communications:use', 'finance:report', ...(grantByProfile[index] ?? [])])];

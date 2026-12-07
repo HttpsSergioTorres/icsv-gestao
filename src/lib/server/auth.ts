@@ -46,6 +46,7 @@ type AccessRow = {
   congregation_id: string | null;
   grants: string[];
   congregation: string | null;
+  is_radio_scope: boolean;
 };
 
 const accounts = `
@@ -59,8 +60,10 @@ const accounts = `
 `;
 
 function toActor(account: AccountRow, access: AccessRow): Actor {
-  const base = access.grants.includes("finance:manage") ? access.grants
-    : access.grants.filter((grant) => !/^(movimentacoes|categorias):/.test(grant));
+  const isFinanceManager = access.grants.includes("finance:manage");
+  const base = access.grants.filter((grant) =>
+    (isFinanceManager || !/^(movimentacoes|categorias):/.test(grant)) &&
+    (access.is_radio_scope || !grant.startsWith("radio:")));
   const grants = base.includes("kids:play")
     ? base.filter((grant) => grant === "kids:play" || grant === "communications:use")
     : base.includes("kids:guardian") ? ["kids:guardian"] : [...base, "communications:use"];
@@ -173,7 +176,12 @@ async function accessFor(userId: string, client?: PoolClient, assignmentId?: str
   const { rows } = await (client ?? database()).query<AccessRow>(`
     SELECT a.id AS assignment_id, p.id AS profile_id, p.data->>'nome' AS role,
       p.data->>'escopo' AS scope, p.data->'permissoes' AS grants,
-      a.congregation_id, c.data->>'nome' AS congregation
+      a.congregation_id, c.data->>'nome' AS congregation,
+      EXISTS (
+        SELECT 1 FROM icsv_site_settings s JOIN icsv_records h ON h.id = s.headquarters_id
+        WHERE h.resource = 'congregacoes' AND h.deleted_at IS NULL AND h.data->>'ativo' = 'true'
+          AND (a.congregation_id = h.id OR (a.congregation_id IS NULL AND p.data->>'escopo' = 'campo'))
+      ) AS is_radio_scope
     FROM icsv_account_access a
     JOIN icsv_records p ON p.id = a.profile_id AND p.resource = 'perfis'
     LEFT JOIN icsv_records c ON c.id = a.congregation_id AND c.resource = 'congregacoes'

@@ -1,6 +1,6 @@
 # Como o ICSV Gestão funciona hoje
 
-Este guia reúne o comportamento encontrado no código e os fluxos exercitados com dados fictícios. A atualização de 1 de dezembro de 2026 inclui a [Central de módulos, a Área do Membro, o Conecta, a transparência financeira e as turmas Kids](#11-central-de-módulos-e-novas-jornadas).
+Este guia reúne o comportamento encontrado no código e os fluxos exercitados com dados fictícios. A [Central de módulos](#11-central-de-módulos-e-novas-jornadas) reúne os acessos de membro, finanças, Conecta, Kids e rádio.
 
 Uma sequência para experimentar o sistema é **entrar → localizar ou cadastrar uma congregação → cadastrar pessoas → organizar ministérios e equipes → criar uma atividade → registrar inscrições, presenças e escalas**. Financeiro e projetos também podem ser usados sem vínculo com uma atividade. O painel e os relatórios consolidam o que já foi registrado.
 
@@ -128,6 +128,10 @@ Em **Equipes**, associe congregação, ministério e pessoa, e informe função 
 1. Em **Meus vínculos Kids**, o responsável solicita o vínculo, aguarda a confirmação da gestão e aceita o termo vigente. O perfil infantil é oferecido quando há vínculo confirmado e aceite correspondente.
 2. **Voltar ao início** retorna ao início do perfil já escolhido. Para trocar de perfil, use **Trocar perfil** ou **Selecionar Kids**. A volta para um perfil adulto exige senha quando a sessão está no Kids.
 3. Em **Turmas Kids**, a gestão cria turmas, atribui professores e matricula crianças da congregação. Cada professor abre apenas as turmas atribuídas e pode programar atividades e marcar presença ou ausência a partir do início da atividade. A tela do responsável apresenta somente a programação e a participação da criança vinculada com aceite vigente.
+
+### Rádio Web
+
+A administração abre **Configuração da rádio** para editar o nome, a descrição, o endereço direto HTTPS do provedor e a disponibilidade da rádio na sede. O membro autorizado acessa **Rádio Web** e inicia a escuta com **Ouvir agora**. Se a estação estiver desativada, a tela informa que a rádio está indisponível. O navegador se conecta diretamente ao provedor de áudio. [Fluxos e decisões da rádio](docs/RADIO_WEB.md)
 
 Consulte os [critérios de validação e pendências](docs/CICLO_UX.md) e os [resultados dos testes](RELATORIO_TESTES.md).
 

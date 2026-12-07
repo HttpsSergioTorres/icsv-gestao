@@ -32,6 +32,10 @@ test("membro entra pela central no celular e consulta cultos, avisos e seu próp
   await expect(page.getByRole("heading", { name: "Cultos anteriores" })).toBeVisible();
   await expect(page.getByText("Culto de gratidão", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mural de lembretes e avisos" })).toBeVisible();
+  const shortcuts = page.getByRole("navigation", { name: "Acessos da Área do Membro" });
+  await expect(shortcuts.getByRole("link", { name: "Rádio Web" })).toHaveAttribute("href", "/radio");
+  await shortcuts.getByRole("link", { name: "Avisos" }).click();
+  await expect(page).toHaveURL(/#mural-avisos$/);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(390);
   await captureEvidence(page, "02-membro-mobile.png");

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Clock3, MapPin, PencilLine, UserRound } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock3, MapPin, PencilLine, Radio, UserRound } from "lucide-react";
 import type { MemberContact, MemberHome, MemberProgramItem } from "@/lib/server/member-types";
 import { api, formatDateTime, messageOf, write } from "./client-api";
 import { ComunicacaoHome } from "./comunicacao";
@@ -104,6 +104,12 @@ export function Membro() {
       </section>
       <nav className="member-actions member-quick" aria-label="Acessos da Área do Membro">
         <a className="btn btn-secondary" href="#programacao-membro">Programação<ArrowRight size={16} aria-hidden="true" /></a>
+        {user.grants.includes("communications:use") && <a className="btn btn-secondary" href="#mural-avisos">
+          Avisos<ArrowRight size={16} aria-hidden="true" />
+        </a>}
+        {(user.grants.includes("radio:listen") || user.grants.includes("radio:manage")) && <Link className="btn btn-secondary" href="/radio">
+          <Radio size={16} aria-hidden="true" />Rádio Web
+        </Link>}
         <a className="btn btn-secondary" href="#cultos-anteriores">Cultos anteriores<ArrowRight size={16} aria-hidden="true" /></a>
         <a className="btn btn-secondary" href="#contato-membro">Meu contato<ArrowRight size={16} aria-hidden="true" /></a>
         <Link className="btn btn-secondary" href="/responsavel">Meus vínculos Kids<ArrowRight size={16} aria-hidden="true" /></Link>

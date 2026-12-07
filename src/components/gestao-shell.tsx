@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronDown, Church, CircleHelp,
-  ClipboardList, Clock3, LayoutDashboard, LogOut, Menu, Network, PanelTop,
+  ClipboardList, Clock3, LayoutDashboard, LogOut, Menu, Network, PanelTop, Radio,
   Settings2, ShieldCheck, Tags, Ticket, UserCog, UserRound, Users, Wallet, X,
 } from 'lucide-react'
 import { financeSections } from "@/lib/domain/finance"
@@ -21,6 +21,7 @@ const groups = [
       { href: '/membro', label: 'Área do Membro', icon: UserRound },
       { href: '/membro/cultos', label: 'Publicação de cultos', icon: CalendarDays },
       { href: '/conecta', label: 'Conecta ICSV', icon: Users },
+      { href: '/radio', label: 'Rádio Web', icon: Radio },
       { href: '/agenda', label: 'Agenda e eventos', icon: CalendarDays, resource: 'eventos' },
     ],
   },
@@ -61,7 +62,7 @@ const groups = [
   {
     title: 'Administração',
     links: [
-
+      { href: '/radio/configuracao', label: 'Configuração da rádio', icon: Settings2 },
       { href: '/relatorios', label: 'Relatórios', icon: ChartNoAxesCombined },
       { href: '/usuarios', label: 'Usuários', icon: UserCog, resource: 'usuarios' },
       { href: '/perfis', label: 'Perfis de acesso', icon: ShieldCheck, resource: 'perfis' },
@@ -241,6 +242,8 @@ export function GestaoShell({ children }: { children: ReactNode }) {
                 if (link.href === '/membro') return user.grants.includes('member:read')
                 if (link.href === '/membro/cultos') return user.grants.includes('member:manage')
                 if (link.href === '/conecta') return user.grants.some((grant) => grant === 'conecta:use' || grant === 'conecta:manage')
+                if (link.href === '/radio') return user.grants.includes('radio:listen') || user.grants.includes('radio:manage')
+                if (link.href === '/radio/configuracao') return user.grants.includes('radio:manage')
                 if (link.href === '/kids/turmas') return user.grants.some((grant) => grant === 'kids:staff' || grant === 'kids:manage')
                 if (link.href === '/relatorios') return user.canViewReports
                 if (link.href === '/treinamentos') return user.grants.some((grant) => grant.startsWith('training:'))
@@ -248,7 +251,7 @@ export function GestaoShell({ children }: { children: ReactNode }) {
                 if (link.href === '/kids') return user.grants.includes('kids:play')
                 if (link.href === '/kids/vinculos') return user.grants.includes('kids:manage')
                 if (link.href === '/responsavel') return user.grants.includes('kids:guardian') || user.grants.includes('communications:use') && !user.grants.includes('kids:play')
-                if (link.href === '/' && ['/kids', '/responsavel', '/tutorial', '/membro', '/kids/turmas'].includes(user.home)) return false
+                if (link.href === '/' && user.home !== '/') return false
                 return !('resource' in link) || !link.resource || user.permissions[link.resource]?.read
               })
               if (!allowed.length) return null
